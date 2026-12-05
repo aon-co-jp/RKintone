@@ -35,6 +35,8 @@ async function run(action) {
 }
 
 let current = null;
+let records = [];
+let editing = null; // 編集中のレコード
 
 async function listApps() {
   const { apps } = await call("Apps/List", {});
@@ -68,31 +70,56 @@ async function collect() {
       if (!found) throw new Error("対応していない URL です / Unsupported URL");
       values[input.name] = found.provider + ":" + found.video;
     } else if (input.files[0]) values[input.name] = String(await upload(input.files[0]));
-    else values[input.name] = "";
+    else {
+      // 何も選ばなければ元のまま。URL 欄を消した動画は外す
+      const before = editing ? editing.values[input.name] || "" : "";
+      values[input.name] = before.includes(":") ? "" : before;
+    }
   }
   return values;
 }
 
 async function open(app) {
   current = await call("Apps/Get", { app });
-  const { records } = await call("Records/List", { app });
+  const found = await call("Records/List", { app, limit: 500 });
+  records = found.records;
+  editing = null;
+  $("search").value = "";
+  $("records").dataset.total = found.total;
   $("records").hidden = false;
   $("appname").textContent = current.name;
   const head = element("tr");
   head.append(element("th", "ID"), ...current.fields.map((f) => element("th", f.label)), element("th"));
   const table = $("records").querySelector("table");
   table.tHead.replaceChildren(head);
-  table.tBodies[0].replaceChildren(...records.map((r) => {
+  drawRows();
+  drawForm();
+}
+
+function drawRows() {
+  const app = current.app, word = $("search").value.trim().toLowerCase();
+  const shown = records.filter((r) => !word || Object.values(r.values).some((v) => v.toLowerCase().includes(word)));
+  const total = Number($("records").dataset.total);
+  $("count").textContent = shown.length + " / " + total + " 件" + (total > records.length ? "(先頭 " + records.length + " 件を表示・検索)" : "");
+  $("records").querySelector("table").tBodies[0].replaceChildren(...shown.map((r) => {
     const row = element("tr");
     const last = element("td");
-    last.append(button("削除 / Delete", async () => {
+    last.append(button("編集 / Edit", () => { editing = r; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }), button("削除 / Delete", async () => {
+      if (!confirm("ID " + r.id + " を削除します。戻せません。 / Delete this record?")) return;
       await call("Records/Delete", { app, id: r.id });
       await open(app);
     }));
     row.append(element("td", r.id), ...current.fields.map((f) => cell(f, r.values[f.code] || "")), last);
     return row;
   }));
-  $("inputs").replaceChildren(...current.fields.map((f) => {
+}
+
+function drawForm() {
+  const old = editing ? editing.values : {};
+  $("formtitle").textContent = editing ? "ID " + editing.id + " を編集 / Editing" : "新しいレコード / New record";
+  $("submit").textContent = editing ? "保存 / Save" : "レコードを追加 / Add record";
+  $("cancel").hidden = !editing;
+  $("inputs").replaceChildren(...current.fields.filter((f) => f.type !== "calc").map((f) => {
     const p = element("p", f.label + ": ");
     let input;
     if (f.type === "choice") {
@@ -104,7 +131,10 @@ async function open(app) {
       if (input.type === "file") input.accept = f.type === "photo" ? "image/png,image/jpeg,image/gif,image/webp" : "video/mp4,video/webm";
     }
     input.name = f.code;
-    input.required = f.required && f.type !== "video";
+    input.required = f.required && f.type !== "video" && !(editing && f.type === "photo");
+    const before = old[f.code] || "";
+    if (input.type !== "file") input.value = before;
+    else if (before) p.append("(登録済み。選ぶと差し替え) ");
     input.dataset.type = f.type;
     p.append(input);
     if (f.type === "video") {
@@ -112,6 +142,7 @@ async function open(app) {
       url.dataset.link = f.code;
       url.placeholder = "または動画の URL / or a video URL";
       url.size = 40;
+      if (before.includes(":")) url.value = { youtube: "https://youtu.be/", vimeo: "https://vimeo.com/", niconico: "https://nico.ms/" }[before.split(":")[0]] + before.split(":")[1];
       p.append(" ", url);
     }
     return p;
@@ -122,7 +153,7 @@ function fields(text) {
   return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
     const [code, label, type = "text", required] = line.split(",").map((s) => s.trim());
     const [kind, options] = type.split(":");
-    return { code, label: label || code, type: kind, required: required === "required", options: options ? options.split("|") : [] };
+    return { code, label: label || code, type: kind, required: required === "required", options: !options ? [] : kind === "calc" ? [type.slice(5)] : options.split("|") };
   });
 }
 
@@ -138,13 +169,38 @@ $("create").onsubmit = (event) => {
 
 $("add").onsubmit = (event) => {
   event.preventDefault();
-  const app = current.app;
+  const app = current.app, target = editing;
   run(async () => {
     const values = await collect();
-    await call("Records/Add", { app, values });
+    if (target) await call("Records/Update", { app, id: target.id, revision: target.revision, values });
+    else await call("Records/Add", { app, values });
     await open(app);
   });
 };
+
+let appTemplates = [];
+async function listTemplates() {
+  appTemplates = (await call("AppTemplates/List", {})).templates;
+  const groups = new Map();
+  for (const t of appTemplates) {
+    if (!groups.has(t.group)) { const g = element("optgroup"); g.label = t.group; groups.set(t.group, g); }
+    groups.get(t.group).append(new Option(t.name, t.id));
+  }
+  $("apptemplate").replaceChildren(new Option("ひな形を選ぶ(" + appTemplates.length + "種類)/ Choose", ""), ...groups.values());
+}
+$("apptemplate").onchange = () => {
+  const t = appTemplates.find((t) => t.id === $("apptemplate").value);
+  $("templatefields").textContent = t ? "項目: " + t.fields.map((f) => f.label + (f.type === "calc" ? "(自動計算)" : "")).join("、") : "";
+};
+$("useapptemplate").onclick = () => run(async () => {
+  const template = $("apptemplate").value;
+  if (!template) throw new Error("ひな形を選んでください / Choose a template");
+  const { app } = await call("AppTemplates/Use", { template });
+  await listApps();
+  await open(app);
+});
+$("search").oninput = drawRows;
+$("cancel").onclick = () => { editing = null; drawForm(); };
 
 $("prunemedia").onclick = () => run(async () => {
   if (!confirm("どのレコード・表・テンプレートからも使われていない写真・動画を削除します。戻せません。 / Remove unused files? This cannot be undone.")) return;
@@ -202,5 +258,5 @@ $("importall").onchange = (event) => {
   });
 };
 
-$("token").onchange = () => run(listApps);
-run(listApps);
+$("token").onchange = () => run(async () => { await listApps(); await listTemplates(); });
+run(async () => { await listApps(); await listTemplates(); });

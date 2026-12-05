@@ -14,10 +14,12 @@
 
 <h2>アプリ / Apps</h2>
 <ul id="apps"></ul>
+<p>業務アプリのひな形 / App templates: <select id="apptemplate"></select> <button type="button" id="useapptemplate">このひな形でアプリを作る / Create</button></p>
+<p id="templatefields"></p>
 <form id="create">
   <p>名前 / Name: <input name="name" required></p>
-  <p>項目(1行に1つ:コード,表示名,型。型は text number date choice:A|B photo(写真)video(動画)。必須は末尾に ,required)<br>
-     Fields (one per line: code,label,type; type is text, number, date, choice:A|B, photo or video; add ,required if required)<br>
+  <p>項目(1行に1つ:コード,表示名,型。型は text number date choice:A|B photo(写真)video(動画)calc:式(例 calc:単価*数量)。必須は末尾に ,required)<br>
+     Fields (one per line: code,label,type; type is text, number, date, choice:A|B, photo, video or calc:expression; add ,required if required)<br>
   <textarea name="fields" rows="5" cols="60" required>title,件名,text,required
 price,金額,number</textarea></p>
   <button>アプリを作る / Create app</button>
@@ -25,8 +27,10 @@ price,金額,number</textarea></p>
 
 <section id="records" hidden>
   <h2 id="appname"></h2>
+  <p>検索 / Search: <input id="search" type="search"> <span id="count"></span></p>
   <table border="1"><thead></thead><tbody></tbody></table>
-  <form id="add"><div id="inputs"></div><button>レコードを追加 / Add record</button></form>
+  <h3 id="formtitle"></h3>
+  <form id="add"><div id="inputs"></div><button id="submit">レコードを追加 / Add record</button> <button type="button" id="cancel" hidden>編集をやめる / Cancel</button></form>
   <h3>CSV</h3>
   <p><button type="button" id="export">CSV を保存 / Download CSV</button></p>
   <p>CSV を読み込む(1行目は項目コード。1行でも誤りがあれば何も登録しません。約64KiBまで)<br>

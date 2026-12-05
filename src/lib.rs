@@ -1,5 +1,7 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
+pub mod apps;
+pub mod calc;
 pub mod csv;
 pub mod generate;
 pub mod media;
@@ -112,6 +114,14 @@ struct MoveSheet {
 struct UseTemplate {
     template: String,
     name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UseAppTemplate {
+    template: String,
+    #[serde(default)]
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -288,6 +298,14 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             })
             .map(|()| json!({ "added": rows.len() }))
         }
+        "rkintone.AppTemplates/List" => {
+            let Empty {} = parse(body)?;
+            Ok(json!({ "templates": apps::list().into_iter().map(|(id, group, name, fields)| json!({ "id": id, "group": group, "name": name, "fields": fields })).collect::<Vec<_>>() }))
+        }
+        "rkintone.AppTemplates/Use" => {
+            let q: UseAppTemplate = parse(body)?;
+            store.write(|d| d.app_from_template(&q.template, q.name)).map(|app| json!({ "app": app }))
+        }
         "rkintone.Media/Create" => {
             let q: CreateMedia = parse(body)?;
             store.create_media(q.name, q.kind, q.size).map(|media| json!({ "media": media, "chunk": media::CHUNK }))
@@ -411,7 +429,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 12] = ["rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 13] = ["rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {

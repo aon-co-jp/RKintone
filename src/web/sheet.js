@@ -145,7 +145,7 @@ function structure(axis, sign) {
 }
 function newLayout() {
   const l = clone(sheet.layout) || {};
-  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0 };
+  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "" };
 }
 // 挿入・削除に合わせて、列幅か行高の番号をずらす
 function shiftLayout(axis, at, count) {
@@ -157,6 +157,7 @@ function shiftLayout(axis, at, count) {
     if (i < (axis === 0 ? ROWS : COLS)) out[axis === 0 ? i + 1 : String.fromCharCode(65 + i)] = size;
   }
   if (axis === 0) layout.heights = out; else layout.widths = out;
+  if (layout.print) { const moved = shiftReferences("=" + layout.print, axis, at, count).slice(1); layout.print = moved.includes("#") ? "" : moved; }
   return layout;
 }
 async function resize(axis) {
@@ -511,7 +512,8 @@ function settings() {
   return out;
 }
 function printRange(text) {
-  if (text.trim()) {
+  text = text.trim() || (sheet.layout && sheet.layout.print) || "";
+  if (text) {
     const m = text.trim().toUpperCase().split(":");
     if (m.length > 2 || !m.every(isAddress)) throw new Error("印刷範囲は A1:D20 の形で入れてください / Range must look like A1:D20");
     const a = position(m[0]), b = position(m[m.length - 1]);
