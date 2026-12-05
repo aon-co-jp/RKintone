@@ -30,5 +30,6 @@ assert.strictEqual(shiftReferences("=B2", 1, 0, 1), "=C2");
 const down = (r, c, fixedRow) => [fixedRow ? r : r + 2, c];
 assert.strictEqual(rewrite("=A1+A$1+$B2", down), "=A3+A$1+$B4");
 assert.strictEqual(rewrite("plain A1", down), "plain A1");
+for (const [v, k, e] of [["1234.5", "integer", "1235"], ["2", "decimal", "2.00"], ["1234567.5", "comma", "1,234,567.5"], ["-1234.4", "yen", "-¥1,234"], ["-0.2", "yen", "¥0"], ["0.155", "percent", "15.5%"], ["abc", "yen", "abc"], ["", "comma", ""], ["#DIV/0!", "integer", "#DIV/0!"]]) assert.strictEqual(formatValue(v, k), e, v + " " + k);
 `, context);
 console.log("formula tests passed");

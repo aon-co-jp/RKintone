@@ -184,6 +184,26 @@ async fn templates_sample_and_packages() {
 }
 
 #[tokio::test]
+async fn sheet_layout_and_formats_are_checked_and_kept() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    call(&app, "Sheets/Create", json!({ "name": "s" })).await;
+    let cells = json!({ "A1": { "value": "5", "style": { "format": "yen" } } });
+    assert_eq!(call(&app, "Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": cells })).await.0, 200);
+    let layout = json!({ "widths": { "A": 120 }, "heights": { "2": 40 }, "freeze_rows": 1, "freeze_cols": 1 });
+    assert_eq!(call(&app, "Sheets/Layout", json!({ "sheet": 1, "layout": layout })).await.0, 200);
+    for bad in [json!({ "widths": { "AA": 100 } }), json!({ "widths": { "A": 5 } }), json!({ "heights": { "201": 40 } }), json!({ "freeze_rows": 11 })] {
+        assert_eq!(call(&app, "Sheets/Layout", json!({ "sheet": 1, "layout": bad })).await.0, 400);
+    }
+    assert_eq!(call(&app, "Sheets/Copy", json!({ "sheet": 1, "name": "c" })).await.0, 200);
+    assert_eq!(call(&app, "Sheets/Get", json!({ "sheet": 2 })).await.1["layout"], layout);
+    let package = call(&app, "Data/Export", json!({ "sheet": 1 })).await.1["package"].clone();
+    assert_eq!(call(&app, "Data/Import", json!({ "package": package })).await.0, 200);
+    let imported = call(&app, "Sheets/Get", json!({ "sheet": 3 })).await.1;
+    assert_eq!(imported["layout"], layout);
+    assert_eq!(imported["cells"]["A1"]["style"]["format"], "yen");
+}
+
+#[tokio::test]
 async fn code_generation_splits_or_joins_and_escapes() {
     let app = router(Config { store: Store::memory(), token: None, read_token: None });
     call(&app, "Apps/Create", json!({ "name": "</script><b>x", "fields": [{ "code": "t", "label": "件名", "type": "text" }] })).await;

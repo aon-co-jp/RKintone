@@ -93,7 +93,7 @@ impl Data {
             if !has(Target::Html) || request.targets.len() != 1 {
                 return Err(invalid("a sheet can be generated as HTML only for now"));
             }
-            let data = json!({ "name": sheet.name, "cells": sheet.cells, "languages": request.languages });
+            let data = json!({ "name": sheet.name, "cells": sheet.cells, "layout": sheet.layout, "languages": request.languages });
             let template = "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>sheet</title>\n<!--STYLE-->\n</head>\n<body>\n<h1 id=\"title\"></h1>\n<table id=\"table\"></table>\n<!--SCRIPT-->\n</body>\n</html>\n";
             page(template, &mut files, request.layout, &data, SHEET_CSS, &format!("{FORMULA_JS}\n{VIEW_JS}"), "style.css", "sheet.js");
             readme.push_str("`index.html` をブラウザで開きます。値は保存されません。\nOpen `index.html` in a browser. Changes are not saved.\n");

@@ -1,6 +1,6 @@
 //! アプリ・レコード・表・テンプレートをまとめて書き出し・読み込みする。
 //! Export and import of apps, records, sheets and templates as one JSON package.
-use crate::sheet::Cell;
+use crate::sheet::{Cell, Layout};
 use crate::store::{invalid, Data, Error, Field, Values};
 use crate::template::Cells;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,8 @@ pub struct SheetPackage {
     pub color: Option<String>,
     #[serde(default)]
     pub cells: Cells,
+    #[serde(default, skip_serializing_if = "Layout::is_default")]
+    pub layout: Layout,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -58,10 +60,10 @@ impl Data {
             None => Vec::new(),
         };
         for s in sheets {
-            package.sheets.push(SheetPackage { name: s.name.clone(), color: s.color.clone(), cells: s.cells.clone() });
+            package.sheets.push(SheetPackage { name: s.name.clone(), color: s.color.clone(), cells: s.cells.clone(), layout: s.layout.clone() });
         }
         if all {
-            package.templates = self.templates.values().map(|t| SheetPackage { name: t.name.clone(), color: None, cells: t.cells.clone() }).collect();
+            package.templates = self.templates.values().map(|t| SheetPackage { name: t.name.clone(), color: None, cells: t.cells.clone(), layout: Layout::default() }).collect();
         }
         Ok(package)
     }
@@ -84,6 +86,7 @@ impl Data {
             let cells = s.cells.into_iter().map(|(k, v): (String, Cell)| (k, Some(v))).collect();
             self.update_sheet(id, 1, cells)?;
             self.color_sheet(id, s.color)?;
+            self.layout_sheet(id, s.layout)?;
         }
         for t in package.templates {
             let id = self.create_sheet(t.name.clone())?;

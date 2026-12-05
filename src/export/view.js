@@ -40,6 +40,9 @@ function draw() {
     const tr = table.insertRow();
     for (let c = 0; c < cols; c++) {
       const a = name(r, c), td = tr.insertCell(), cell = get(a);
+      const layout = config.layout || {}, width = (layout.widths || {})[String.fromCharCode(65 + c)], height = (layout.heights || {})[r + 1];
+      if (width) td.style.width = td.style.minWidth = width + "px";
+      if (height) td.style.height = height + "px";
       if (!cell) continue;
       const s = cell.style || {}, value = display(a);
       if (s.font) td.style.fontFamily = ["serif", "sans-serif", "monospace"].includes(s.font) ? s.font : '"' + s.font + '"';
@@ -58,7 +61,7 @@ function draw() {
         input.value = value; input.size = 8; input.style.textAlign = "right"; input.setAttribute("aria-label", a);
         input.onchange = () => { cell.value = input.value; draw(); };
         td.append(input);
-      } else td.textContent = value;
+      } else td.textContent = formatValue(value, s.format);
     }
   }
 }
