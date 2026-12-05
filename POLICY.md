@@ -124,3 +124,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の出力アプリの計算項目対応、利用者の権限と承認、一覧の集計とグラフ、結合・条件付き書式・日付の表示形式、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: calculated fields in generated apps, per-user permissions and approvals, totals and charts, merged cells, conditional formatting, date formats, masking the gateway log, aruaru.pro reconnection, VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
+
+## 2026-12-06 RKintone の出力アプリ: 計算項目と写真・動画の項目 / Generated apps: calculated and media fields
+
+**日本語**
+- 出力する Python(FastAPI)アプリが、計算項目をサーバーで計算するようになりました(`eval` は使わない)。画面の入力欄には計算項目を出しません。
+- 写真と動画の項目は、出力アプリでは URL を入れる文字の欄です(アップロードはありません)。`https://` の値だけリンクにします。
+- 実測: `cargo test`(単体2件・API 11件)成功。「生産日報」のひな形から出力したアプリを手元の aruaru-db につなぎ、追加・更新・一覧で良品数 494、達成率 100、不良率 1.2、0 で割る場合は空欄になることを確認。式の計算は RKintone と同じ試験値で一致。ブラウザで入力欄に計算項目が無いことと、値がそのまま文字で出ることを確認(静的サーバーでの表示確認で、画面からの保存は未実行)。
+- 未確認: TypeScript の型検査(`tsc`)。
+
+**English**
+- The generated Python (FastAPI) app now computes calculated fields on the server (no `eval`), and its form omits them.
+- Photo and video fields become URL text fields in generated apps (no uploads); only `https://` values are linked.
+- Verified: `cargo test` (2 unit, 11 API) passes. An app generated from the production-report template, connected to a local aruaru-db, gave 494 good units, 100 achievement and 1.2 defect rate on add, update and list, and blank on division by zero. The expression results match RKintone's test values. In a browser the form has no calculated inputs and values render as plain text (checked with a static server; saving from the screen was not run).
+- Unverified: TypeScript type checking (`tsc`).
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の一覧の集計とグラフ、利用者の権限と承認、結合・条件付き書式・日付の表示形式、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: totals and charts for RKintone lists, per-user permissions and approvals, merged cells, conditional formatting, date formats, masking the gateway log, aruaru.pro reconnection, VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.

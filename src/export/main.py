@@ -5,9 +5,11 @@ DATABASE_URL に aruaru-db(PostgreSQL ワイヤ互換)の接続先を入れて�
 起動 / run:  uvicorn main:app --host 127.0.0.1 --port 8000
 """
 import json
+import math
 import os
 import re
 import threading
+from decimal import Decimal
 from pathlib import Path
 
 import psycopg
@@ -41,10 +43,100 @@ def fail(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"code": code, "message": message}, status_code=status)
 
 
+TOKEN = re.compile(r"\s*(?:(\d[\d.]*)|([^\W\d]\w*)|([-+*/()]))")
+
+
+def away(v: float) -> float:
+    """四捨五入(0 から遠い方へ)。RKintone と同じ。"""
+    return math.copysign(math.floor(abs(v) + 0.5), v)
+
+
+FUNCTIONS = {"round": away, "floor": math.floor, "ceil": math.ceil}
+
+
+def calculate(text: str, values: dict):
+    """計算項目の式。eval は使わない。空の項目は 0、参照がすべて空か 0 で割ると値なし。"""
+    tokens, at = [], 0
+    while text[at:].strip():
+        m = TOKEN.match(text, at)
+        if not m:
+            return None
+        tokens.append(("n", float(m[1])) if m[1] else ("v", m[2]) if m[2] else ("o", m[3]))
+        at = m.end()
+    position, used = 0, []
+
+    def eat(op):
+        nonlocal position
+        found = position < len(tokens) and tokens[position] == ("o", op)
+        position += found
+        return found
+
+    def total():
+        v = product()
+        while True:
+            if eat("+"):
+                v += product()
+            elif eat("-"):
+                v -= product()
+            else:
+                return v
+
+    def product():
+        v = single()
+        while True:
+            if eat("*"):
+                v *= single()
+            elif eat("/"):
+                d = single()
+                v = v / d if d else math.nan
+            else:
+                return v
+
+    def single():
+        nonlocal position
+        if eat("-"):
+            return -single()
+        if eat("("):
+            v = total()
+            if not eat(")"):
+                raise ValueError
+            return v
+        kind, item = tokens[position]
+        position += 1
+        if kind == "n":
+            return item
+        if kind == "o":
+            raise ValueError
+        if eat("("):
+            v = total()
+            if not eat(")"):
+                raise ValueError
+            return float(FUNCTIONS[item](v)) if math.isfinite(v) else v
+        used.append(item)
+        return float(values.get(item) or 0)
+
+    try:
+        v = total()
+        if position != len(tokens) or (used and not any(values.get(n) for n in used)):
+            return None
+        v *= 1e6
+        if not math.isfinite(v):
+            return None
+        v = away(v) / 1e6
+    except (ValueError, IndexError, KeyError, OverflowError, RecursionError):
+        return None
+    if v == int(v):
+        return str(int(v))
+    return format(Decimal(repr(v)), "f")
+
+
 def check(values) -> dict:
     if not isinstance(values, dict) or set(values) - {f["code"] for f in FIELDS}:
         raise ValueError("unknown field")
+    values = {k: v for k, v in values.items() if k not in {f["code"] for f in FIELDS if f["type"] == "calc"}}
     for f in FIELDS:
+        if f["type"] == "calc":
+            continue
         v = values.get(f["code"], "")
         if not isinstance(v, str) or len(v) > 16000 or "\0" in v:
             raise ValueError(f'{f["code"]}: invalid value')
@@ -58,6 +150,11 @@ def check(values) -> dict:
             raise ValueError(f'{f["code"]}: not a date')
         if f["type"] == "choice" and v not in f["options"]:
             raise ValueError(f'{f["code"]}: not one of the choices')
+    for f in FIELDS:
+        if f["type"] == "calc":
+            result = calculate(f["options"][0], values)
+            if result is not None:
+                values[f["code"]] = result
     return {f["code"]: values.get(f["code"], "") for f in FIELDS}
 
 
