@@ -1,0 +1,111 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+async function call(method, body) {
+  const headers = { "content-type": "application/json", "x-rkintone": "1" };
+  if ($("token").value) headers.authorization = "Bearer " + $("token").value;
+  const response = await fetch("/rkintone." + method, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await response.json().catch(() => ({ message: response.statusText }));
+  if (!response.ok) throw new Error(data.message);
+  return data;
+}
+
+function element(tag, text) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function button(text, action) {
+  const b = element("button", text);
+  b.type = "button";
+  b.onclick = () => run(action);
+  return b;
+}
+
+async function run(action) {
+  $("message").textContent = "";
+  try {
+    await action();
+  } catch (e) {
+    $("message").textContent = e.message;
+  }
+}
+
+let current = null;
+
+async function listApps() {
+  const { apps } = await call("Apps/List", {});
+  $("apps").replaceChildren(...apps.map((a) => {
+    const li = element("li");
+    li.append(button(a.name, () => open(a.app)));
+    return li;
+  }));
+}
+
+async function open(app) {
+  current = await call("Apps/Get", { app });
+  const { records } = await call("Records/List", { app });
+  $("records").hidden = false;
+  $("appname").textContent = current.name;
+  const head = element("tr");
+  head.append(element("th", "ID"), ...current.fields.map((f) => element("th", f.label)), element("th"));
+  const table = $("records").querySelector("table");
+  table.tHead.replaceChildren(head);
+  table.tBodies[0].replaceChildren(...records.map((r) => {
+    const row = element("tr");
+    const last = element("td");
+    last.append(button("削除 / Delete", async () => {
+      await call("Records/Delete", { app, id: r.id });
+      await open(app);
+    }));
+    row.append(element("td", r.id), ...current.fields.map((f) => element("td", r.values[f.code] || "")), last);
+    return row;
+  }));
+  $("inputs").replaceChildren(...current.fields.map((f) => {
+    const p = element("p", f.label + ": ");
+    let input;
+    if (f.type === "choice") {
+      input = element("select");
+      input.append(element("option", ""), ...f.options.map((o) => element("option", o)));
+    } else {
+      input = element("input");
+      input.type = f.type === "date" ? "date" : "text";
+    }
+    input.name = f.code;
+    input.required = f.required;
+    p.append(input);
+    return p;
+  }));
+}
+
+function fields(text) {
+  return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+    const [code, label, type = "text", required] = line.split(",").map((s) => s.trim());
+    const [kind, options] = type.split(":");
+    return { code, label: label || code, type: kind, required: required === "required", options: options ? options.split("|") : [] };
+  });
+}
+
+$("create").onsubmit = (event) => {
+  event.preventDefault();
+  const form = event.target;
+  run(async () => {
+    const { app } = await call("Apps/Create", { name: form.elements.name.value, fields: fields(form.elements.fields.value) });
+    await listApps();
+    await open(app);
+  });
+};
+
+$("add").onsubmit = (event) => {
+  event.preventDefault();
+  const values = {};
+  for (const input of $("inputs").querySelectorAll("input, select")) values[input.name] = input.value;
+  run(async () => {
+    await call("Records/Add", { app: current.app, values });
+    await open(current.app);
+  });
+};
+
+$("token").onchange = () => run(listApps);
+run(listApps);

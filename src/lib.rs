@@ -1,0 +1,218 @@
+//! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
+//! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
+pub mod store;
+
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::Router;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use store::{invalid, Error, Field, Store, Values};
+
+const BODY_LIMIT: usize = 64 * 1024;
+
+pub struct Config {
+    pub store: Store,
+    /// 設定されていれば、API の呼び出しに `authorization: Bearer <token>` が必要。
+    pub token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateApp {
+    name: String,
+    fields: Vec<Field>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AppId {
+    app: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordId {
+    app: u64,
+    id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddRecord {
+    app: u64,
+    values: Values,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateRecord {
+    app: u64,
+    id: u64,
+    revision: u64,
+    values: Values,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListRecords {
+    app: u64,
+    /// この項目に `equals` と同じ値を持つレコードだけ返す。
+    #[serde(default)]
+    field: Option<String>,
+    #[serde(default)]
+    equals: Option<String>,
+    #[serde(default)]
+    offset: usize,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
+    let text = std::str::from_utf8(body).map_err(|_| invalid("body is not UTF-8"))?;
+    let limits = rust_json::Limits { max_bytes: BODY_LIMIT, max_depth: 16, ..Default::default() };
+    // 重複キーを含む本文は拒否する
+    let value = rust_json::parse_secure(text, &limits).map_err(|e| invalid(e.to_string()))?;
+    serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
+}
+
+fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
+    match method {
+        "rkintone.Apps/Create" => {
+            let q: CreateApp = parse(body)?;
+            store.write(|d| d.create_app(q.name, q.fields)).map(|app| json!({ "app": app }))
+        }
+        "rkintone.Apps/List" => {
+            let Empty {} = parse(body)?;
+            store.read(|d| Ok(json!({ "apps": d.apps.values().map(|a| json!({ "app": a.id, "name": a.name })).collect::<Vec<_>>() })))
+        }
+        "rkintone.Apps/Get" => {
+            let q: AppId = parse(body)?;
+            store.read(|d| d.app(q.app).map(|a| json!({ "app": a.id, "name": a.name, "fields": a.fields })))
+        }
+        "rkintone.Apps/Delete" => {
+            let q: AppId = parse(body)?;
+            store.write(|d| d.delete_app(q.app)).map(|()| json!({}))
+        }
+        "rkintone.Records/Add" => {
+            let q: AddRecord = parse(body)?;
+            store.write(|d| d.add_record(q.app, q.values)).map(|r| json!({ "record": r }))
+        }
+        "rkintone.Records/Get" => {
+            let q: RecordId = parse(body)?;
+            store.read(|d| {
+                let record = d.app(q.app)?.records.get(&q.id);
+                record.map(|r| json!({ "record": r })).ok_or(Error { code: "not_found", message: "record not found".into() })
+            })
+        }
+        "rkintone.Records/List" => {
+            let q: ListRecords = parse(body)?;
+            if q.field.is_some() != q.equals.is_some() {
+                return Err(invalid("field and equals go together"));
+            }
+            store.read(|d| {
+                let app = d.app(q.app)?;
+                if let Some(field) = &q.field {
+                    if !app.fields.iter().any(|f| &f.code == field) {
+                        return Err(invalid(format!("unknown field: {field}")));
+                    }
+                }
+                let matched: Vec<_> = app
+                    .records
+                    .values()
+                    .filter(|r| match (&q.field, &q.equals) {
+                        (Some(f), Some(v)) => r.values.get(f).map_or("", String::as_str) == v,
+                        _ => true,
+                    })
+                    .collect();
+                let page: Vec<_> = matched.iter().skip(q.offset).take(q.limit.unwrap_or(100).min(500)).collect();
+                Ok(json!({ "records": page, "total": matched.len() }))
+            })
+        }
+        "rkintone.Records/Update" => {
+            let q: UpdateRecord = parse(body)?;
+            store.write(|d| d.update_record(q.app, q.id, q.revision, q.values)).map(|r| json!({ "record": r }))
+        }
+        "rkintone.Records/Delete" => {
+            let q: RecordId = parse(body)?;
+            store.write(|d| d.delete_record(q.app, q.id)).map(|()| json!({}))
+        }
+        _ => Err(Error { code: "unimplemented", message: "unknown method".into() }),
+    }
+}
+
+fn respond(status: StatusCode, content_type: &'static str, body: String) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, content_type),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CACHE_CONTROL, "no-store"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'self'; frame-ancestors 'none'"),
+    ];
+    (status, headers, body).into_response()
+}
+
+fn fail(e: Error) -> Response {
+    let status = match e.code {
+        "invalid_argument" => StatusCode::BAD_REQUEST,
+        "unauthenticated" => StatusCode::UNAUTHORIZED,
+        "permission_denied" => StatusCode::FORBIDDEN,
+        "not_found" => StatusCode::NOT_FOUND,
+        "aborted" => StatusCode::CONFLICT,
+        "unimplemented" => StatusCode::NOT_IMPLEMENTED,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
+}
+
+/// 別のサイトのページから呼べないようにする(独自ヘッダー・JSON のみ)。トークンがあれば確かめる。
+fn guard(config: &Config, headers: &HeaderMap) -> Result<(), Error> {
+    let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
+    // DNS の書き換えで外のページから呼ばれないよう、手元の名前だけを受け付ける
+    let host = text("host");
+    let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
+    if config.token.is_none() && !matches!(name, "127.0.0.1" | "localhost") {
+        return Err(Error { code: "permission_denied", message: "unexpected Host".into() });
+    }
+    if text("x-rkintone") != "1" || !text("content-type").starts_with("application/json") {
+        return Err(Error { code: "permission_denied", message: "x-rkintone: 1 and content-type: application/json are required".into() });
+    }
+    if let Some(token) = &config.token {
+        let given = text("authorization").strip_prefix("Bearer ").unwrap_or("");
+        let same = given.len() == token.len() && given.bytes().zip(token.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0;
+        if !same {
+            return Err(Error { code: "unauthenticated", message: "a valid token is required".into() });
+        }
+    }
+    Ok(())
+}
+
+async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(String, String)>, headers: HeaderMap, body: Bytes) -> Response {
+    if let Err(e) = guard(&config, &headers) {
+        return fail(e);
+    }
+    let name = format!("{service}/{method}");
+    // 保存はディスクを待つので、別のスレッドで行う
+    match tokio::task::spawn_blocking(move || dispatch(&config.store, &name, &body)).await {
+        Ok(Ok(value)) => respond(StatusCode::OK, "application/json", value.to_string()),
+        Ok(Err(e)) => fail(e),
+        Err(_) => fail(Error { code: "internal", message: "failed".into() }),
+    }
+}
+
+pub fn router(config: Config) -> Router {
+    Router::new()
+        .route("/", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/index.html").into()) }))
+        .route("/app.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/app.js").into()) }))
+        .route("/{service}/{method}", post(rpc))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .with_state(Arc::new(config))
+}
