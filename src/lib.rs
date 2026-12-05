@@ -1,5 +1,6 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
+pub mod csv;
 pub mod store;
 
 use axum::body::Bytes;
@@ -20,6 +21,8 @@ pub struct Config {
     pub store: Store,
     /// 設定されていれば、API の呼び出しに `authorization: Bearer <token>` が必要。
     pub token: Option<String>,
+    /// 読むだけのトークン。`token` と一緒に設定したときだけ使う。
+    pub read_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +63,13 @@ struct UpdateRecord {
     id: u64,
     revision: u64,
     values: Values,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportRecords {
+    app: u64,
+    csv: String,
 }
 
 #[derive(Deserialize)]
@@ -146,6 +156,23 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             let q: RecordId = parse(body)?;
             store.write(|d| d.delete_record(q.app, q.id)).map(|()| json!({}))
         }
+        "rkintone.Records/Export" => {
+            let q: AppId = parse(body)?;
+            store.read(|d| d.app(q.app).map(|a| json!({ "csv": csv::export(a) })))
+        }
+        // 全部の行が正しいときだけ登録する(1行でも誤りがあれば何も変えない)
+        "rkintone.Records/Import" => {
+            let q: ImportRecords = parse(body)?;
+            let rows = csv::records(&q.csv)?;
+            store.write(|d| {
+                d.app(q.app)?;
+                for (i, values) in rows.iter().enumerate() {
+                    d.add_record(q.app, values.clone()).map_err(|e| Error { code: e.code, message: format!("CSV row {}: {}", i + 2, e.message) })?;
+                }
+                Ok(())
+            })
+            .map(|()| json!({ "added": rows.len() }))
+        }
         _ => Err(Error { code: "unimplemented", message: "unknown method".into() }),
     }
 }
@@ -173,8 +200,15 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
+const READ_ONLY: [&str; 5] = ["rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+
+/// 内容によって時間が変わらない比較。
+fn same(given: &str, token: &str) -> bool {
+    given.len() == token.len() && given.bytes().zip(token.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0
+}
+
 /// 別のサイトのページから呼べないようにする(独自ヘッダー・JSON のみ)。トークンがあれば確かめる。
-fn guard(config: &Config, headers: &HeaderMap) -> Result<(), Error> {
+fn guard(config: &Config, method: &str, headers: &HeaderMap) -> Result<(), Error> {
     let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
     // DNS の書き換えで外のページから呼ばれないよう、手元の名前だけを受け付ける
     let host = text("host");
@@ -187,19 +221,23 @@ fn guard(config: &Config, headers: &HeaderMap) -> Result<(), Error> {
     }
     if let Some(token) = &config.token {
         let given = text("authorization").strip_prefix("Bearer ").unwrap_or("");
-        let same = given.len() == token.len() && given.bytes().zip(token.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0;
-        if !same {
-            return Err(Error { code: "unauthenticated", message: "a valid token is required".into() });
+        if !same(given, token) {
+            if !config.read_token.as_deref().is_some_and(|read| same(given, read)) {
+                return Err(Error { code: "unauthenticated", message: "a valid token is required".into() });
+            }
+            if !READ_ONLY.contains(&method) {
+                return Err(Error { code: "permission_denied", message: "this token can only read".into() });
+            }
         }
     }
     Ok(())
 }
 
 async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(String, String)>, headers: HeaderMap, body: Bytes) -> Response {
-    if let Err(e) = guard(&config, &headers) {
+    let name = format!("{service}/{method}");
+    if let Err(e) = guard(&config, &name, &headers) {
         return fail(e);
     }
-    let name = format!("{service}/{method}");
     // 保存はディスクを待つので、別のスレッドで行う
     match tokio::task::spawn_blocking(move || dispatch(&config.store, &name, &body)).await {
         Ok(Ok(value)) => respond(StatusCode::OK, "application/json", value.to_string()),
