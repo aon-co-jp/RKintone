@@ -145,3 +145,40 @@ async fn sheet_tabs_can_be_renamed_moved_copied_and_colored() {
     let names: Vec<&str> = list["sheets"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["c", "a", "B", "a2"]);
 }
+
+#[tokio::test]
+async fn templates_sample_and_packages() {
+    let store = Store::memory();
+    store.write(|d| d.seed()).unwrap();
+    store.write(|d| d.seed()).unwrap();
+    let app = router(Config { store, token: None, read_token: None });
+    let (_, list) = call(&app, "Sheets/List", json!({})).await;
+    assert_eq!(list["sheets"].as_array().unwrap().len(), 1);
+    let (_, t) = call(&app, "Templates/List", json!({})).await;
+    let builtin = t["builtin"].as_array().unwrap().clone();
+    assert_eq!(builtin.len(), 24);
+    // 組み込みのテンプレートは全部、保存の検査を通る内容であること
+    for (i, b) in builtin.iter().enumerate() {
+        let (status, made) = call(&app, "Templates/Use", json!({ "template": b["id"], "name": format!("t{i}") })).await;
+        assert_eq!(status, 200, "{b}");
+        let id = made["sheet"].as_u64().unwrap();
+        let cells = call(&app, "Sheets/Get", json!({ "sheet": id })).await.1["cells"].clone();
+        assert_eq!(call(&app, "Sheets/Update", json!({ "sheet": id, "revision": 1, "cells": cells })).await.0, 200, "{b}");
+        call(&app, "Sheets/Delete", json!({ "sheet": id })).await;
+    }
+    assert_eq!(call(&app, "Templates/Use", json!({ "template": "nope", "name": "x" })).await.0, 404);
+    assert_eq!(call(&app, "Templates/Save", json!({ "sheet": 1, "name": "mine" })).await.1, json!({ "id": 1 }));
+    assert_eq!(call(&app, "Templates/Use", json!({ "template": "user:1", "name": "copy" })).await.0, 200);
+    call(&app, "Apps/Create", sample()).await;
+    call(&app, "Records/Add", json!({ "app": 1, "values": { "title": "A" } })).await;
+    let package = call(&app, "Data/Export", json!({})).await.1["package"].clone();
+
+    let other = router(Config { store: Store::memory(), token: None, read_token: None });
+    assert_eq!(call(&other, "Data/Import", json!({ "package": package })).await.1, json!({ "apps": 1, "sheets": 2, "templates": 1 }));
+    assert_eq!(call(&other, "Data/Export", json!({})).await.1["package"], package);
+    // 誤りが1つでもあれば何も増えない
+    let mut bad = package.clone();
+    bad["templates"][0]["cells"]["A1"]["style"]["color"] = json!("red");
+    assert_eq!(call(&other, "Data/Import", json!({ "package": bad })).await.0, 400);
+    assert_eq!(call(&other, "Data/Export", json!({})).await.1["package"], package);
+}

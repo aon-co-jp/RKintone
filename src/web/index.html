@@ -32,6 +32,10 @@ price,金額,number</textarea></p>
      Import CSV (first line: field codes. Nothing is added if any row is wrong. Up to about 64 KiB):
      <input id="import" type="file" accept=".csv,text/csv"></p>
 </section>
+<h2>インポートとエクスポート / Import and export</h2>
+<p><button type="button" id="exportall">全部を書き出す / Export everything</button>
+<button type="button" id="exportapp">開いているアプリを書き出す / Export this app</button></p>
+<p>読み込み / Import (.json): <input id="importall" type="file" accept=".json"> 既存のものは書き換えず、追加します(約4MBまで)。</p>
 <script src="/app.js"></script>
 </body>
 </html>

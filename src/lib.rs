@@ -1,8 +1,10 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
 pub mod csv;
+pub mod package;
 pub mod sheet;
 pub mod store;
+pub mod template;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -17,6 +19,8 @@ use std::sync::Arc;
 use store::{invalid, Error, Field, Store, Values};
 
 const BODY_LIMIT: usize = 64 * 1024;
+/// まとめての読み込みだけは大きい本文を受け付ける。
+const IMPORT_LIMIT: usize = 4 * 1024 * 1024;
 
 pub struct Config {
     pub store: Store,
@@ -96,6 +100,34 @@ struct MoveSheet {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct UseTemplate {
+    template: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TemplateId {
+    id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExportData {
+    #[serde(default)]
+    app: Option<u64>,
+    #[serde(default)]
+    sheet: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportData {
+    package: package::Package,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SheetId {
     sheet: u64,
 }
@@ -132,7 +164,7 @@ struct ListRecords {
 
 fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     let text = std::str::from_utf8(body).map_err(|_| invalid("body is not UTF-8"))?;
-    let limits = rust_json::Limits { max_bytes: BODY_LIMIT, max_depth: 16, ..Default::default() };
+    let limits = rust_json::Limits { max_bytes: IMPORT_LIMIT, max_depth: 16, ..Default::default() };
     // 重複キーを含む本文は拒否する
     let value = rust_json::parse_secure(text, &limits).map_err(|e| invalid(e.to_string()))?;
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
@@ -248,6 +280,34 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             let q: MoveSheet = parse(body)?;
             store.write(|d| d.move_sheet(q.sheet, q.to)).map(|()| json!({}))
         }
+        "rkintone.Templates/List" => {
+            let Empty {} = parse(body)?;
+            store.read(|d| {
+                let builtin: Vec<_> = template::BUILTIN.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect();
+                let user: Vec<_> = d.templates.iter().map(|(id, t)| json!({ "id": format!("user:{id}"), "name": t.name })).collect();
+                Ok(json!({ "builtin": builtin, "user": user }))
+            })
+        }
+        "rkintone.Templates/Use" => {
+            let q: UseTemplate = parse(body)?;
+            store.write(|d| d.sheet_from_template(&q.template, q.name)).map(|sheet| json!({ "sheet": sheet }))
+        }
+        "rkintone.Templates/Save" => {
+            let q: NameSheet = parse(body)?;
+            store.write(|d| d.save_template(q.sheet, q.name)).map(|id| json!({ "id": id }))
+        }
+        "rkintone.Templates/Delete" => {
+            let q: TemplateId = parse(body)?;
+            store.write(|d| d.delete_template(q.id)).map(|()| json!({}))
+        }
+        "rkintone.Data/Export" => {
+            let q: ExportData = parse(body)?;
+            store.read(|d| d.export(q.app, q.sheet).map(|p| json!({ "package": p })))
+        }
+        "rkintone.Data/Import" => {
+            let q: ImportData = parse(body)?;
+            store.write(|d| d.import(q.package)).map(|(apps, sheets, templates)| json!({ "apps": apps, "sheets": sheets, "templates": templates }))
+        }
         "rkintone.Sheets/Delete" => {
             let q: SheetId = parse(body)?;
             store.write(|d| d.delete_sheet(q.sheet)).map(|()| json!({}))
@@ -279,7 +339,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 7] = ["rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 9] = ["rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {
@@ -317,6 +377,9 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
     if let Err(e) = guard(&config, &name, &headers) {
         return fail(e);
     }
+    if name != "rkintone.Data/Import" && body.len() > BODY_LIMIT {
+        return respond(StatusCode::PAYLOAD_TOO_LARGE, "application/json", json!({ "code": "resource_exhausted", "message": "body is too large" }).to_string());
+    }
     // 保存はディスクを待つので、別のスレッドで行う
     match tokio::task::spawn_blocking(move || dispatch(&config.store, &name, &body)).await {
         Ok(Ok(value)) => respond(StatusCode::OK, "application/json", value.to_string()),
@@ -332,7 +395,8 @@ pub fn router(config: Config) -> Router {
         .route("/sheet", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/sheet.html").into()) }))
         .route("/sheet.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/sheet.css").into()) }))
         .route("/sheet.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sheet.js").into()) }))
+        .route("/io.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/io.js").into()) }))
         .route("/{service}/{method}", post(rpc))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(DefaultBodyLimit::max(IMPORT_LIMIT))
         .with_state(Arc::new(config))
 }
