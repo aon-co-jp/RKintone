@@ -30,7 +30,9 @@ price,金額,number</textarea></p>
   <p>検索 / Search: <input id="search" type="search"> <span id="count"></span></p>
   <table border="1"><thead></thead><tbody></tbody></table>
   <details id="summary"><summary>集計 / Totals</summary>
-    <p>まとめる項目 / Group by: <select id="group"></select> 日付は月ごとです。保存されている全レコードが対象です。</p>
+    <p>まとめる項目 / Group by: <select id="group"></select> 日付は月ごとです。保存されている全レコードが対象です。<br>
+    グラフの項目 / Chart: <select id="chartfield"></select> <select id="chartvalue"><option value="sum">合計 / Sum</option><option value="average">平均 / Average</option><option value="min">最小 / Min</option><option value="max">最大 / Max</option></select></p>
+    <div id="chart"></div>
     <table border="1"><thead></thead><tbody></tbody></table>
   </details>
   <h3 id="formtitle"></h3>
