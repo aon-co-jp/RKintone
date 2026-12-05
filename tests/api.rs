@@ -56,6 +56,22 @@ async fn records_are_validated_and_saved() {
 }
 
 #[tokio::test]
+async fn totals_are_grouped() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    call(&app, "Apps/Create", sample()).await;
+    for (price, due, state) in [("0.1", "2026-01-05", "未"), ("0.2", "2026-01-31", "済"), ("", "2026-02-01", "済")] {
+        call(&app, "Records/Add", json!({ "app": 1, "values": { "title": "a", "price": price, "due": due, "state": state } })).await;
+    }
+    let (status, all) = call(&app, "Records/Summary", json!({ "app": 1, "group": "due" })).await;
+    assert_eq!(status, 200);
+    assert_eq!(all["totals"]["price"], json!({ "count": 2, "sum": 0.3, "average": 0.15, "min": 0.1, "max": 0.2 }));
+    assert_eq!(all["groups"][0]["key"], "2026-01");
+    assert_eq!(all["groups"][1], json!({ "key": "2026-02", "count": 1, "totals": {} }));
+    assert_eq!(call(&app, "Records/Summary", json!({ "app": 1, "group": "price" })).await.0, 400);
+    assert_eq!(call(&app, "Records/Summary", json!({ "app": 9 })).await.0, 404);
+}
+
+#[tokio::test]
 async fn calls_from_elsewhere_are_refused() {
     let app = router(Config { store: Store::memory(), token: None, read_token: None });
     let body = || "{}".to_string();

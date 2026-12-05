@@ -180,3 +180,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限・一覧の集計・セル結合です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions, list totals and merged cells in RKintone. No audio tests. Verify before reporting done, never write secrets, add no new REST. Each iteration update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 一覧の集計 / Record totals
+
+**日本語**
+- アプリの画面に「集計」を追加しました。数と計算の項目の件数・合計・平均・最小・最大を、全体と、文字・選択・日付(月ごと)の項目別に表示します(`rkintone.Records/Summary`、読み取りトークンでも可、まとまりは500まで)。
+- 保存されている全レコードが対象で、画面の検索の絞り込みは反映しません。
+- 確認: 単体5件・API12件の試験と、ブラウザで経費精算アプリの月別集計。
+
+**English**
+- Added a "Totals" panel to apps: count, sum, average, min and max of number and calculated fields, overall and grouped by a text, choice or date (per month) field (`rkintone.Records/Summary`, allowed with the read token, up to 500 groups).
+- It covers all stored records and ignores the on-screen search filter.
+- Verified: 5 unit and 12 API tests, and monthly totals of the expenses app in a browser.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限・セル結合・グラフです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions, merged cells and charts in RKintone. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
