@@ -359,3 +359,21 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。RKintone のホームページビルダー(/site)の強化(スマホ用メニュー、2列の写真と文章、公開手順)と、利用者ごとの権限・条件付き書式を進めてください。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Keep improving the RKintone website builder (mobile menu, two-column image and text, publishing steps), then per-user permissions and conditional formatting. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 ホームページビルダー: スマホ用メニュー・写真と文章・公開手順 / Builder: mobile menu, image and text, publishing steps
+
+**日本語**
+- 幅600px以下では「☰ メニュー」を押すとメニューが開きます(スクリプトなし)。
+- 「写真と文章」の2列の部品を追加しました。そろえを「右」にすると写真が右になり、狭い画面では縦に並びます。
+- 書き出す ZIP に公開の手順 `PUBLISH.txt` を入れました。
+- 確認: 単体5件・API14件の試験と、ブラウザで広い幅と375px幅のメニュー・2列の並び、右寄せ、書き出しの内容、CSP 違反なし。実機のスマホでは未確認です。
+
+**English**
+- At 600px or narrower, the menu opens from a "☰" button (no scripts).
+- New two-column "image and text" block; align right puts the image on the right; stacks on narrow screens.
+- The export ZIP now includes publishing steps in `PUBLISH.txt`.
+- Verified: 5 unit and 14 API tests, and in a browser the menu and columns at wide and 375px widths, right alignment, export contents, no CSP violations. Not checked on a real phone.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限と条件付き書式、ホームページビルダーのさらなる強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and conditional formatting in RKintone, plus further website builder work. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.

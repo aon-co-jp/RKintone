@@ -164,7 +164,7 @@ function drawCanvas() {
     main.append(wrap);
   });
   // 写真がまだない場所は、押すとファイルを選べる
-  main.querySelectorAll(".b-image .hint").forEach((hint) => {
+  main.querySelectorAll(".b-image .hint, .b-split .hint").forEach((hint) => {
     const i = [...main.children].indexOf(hint.closest(".wrap"));
     hint.style.cursor = "pointer";
     hint.onclick = () => run(async () => { const target = doc, b = current().blocks[i], file = await choose(PHOTOS); if (file) await place(target, b, file); });
@@ -270,6 +270,7 @@ function blockPanel(b) {
   if (b.kind === "table") add(input("1行に1行、列は | で区切る(1行目が見出し)/ Rows; columns split by |", b, "text", "area"));
   if (b.kind === "cards") add(...cardEditor(b));
   if (b.kind === "faq") add(title(), ...faqEditor(b));
+  if (b.kind === "split") add(photo(b), title(), input("文章 / Text", b, "text", "area"), input("ボタンの文字(空ならボタンなし)/ Button label", b, "label"), link("ボタンのリンク / Button link", b));
   if (b.kind === "video") {
     const url = node("input");
     url.placeholder = "YouTube / Vimeo / ニコニコ の URL";
