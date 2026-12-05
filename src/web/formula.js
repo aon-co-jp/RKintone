@@ -256,3 +256,21 @@ function formatValue(value, kind) {
   if (kind === "percent") return n.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false, style: "percent" });
   return value;
 }
+
+// フィルター。見出し行の下の、空の行までを対象に、条件に合わない行の番号(0始まり)を返す。
+// 条件が = <> < <= > >= で始まれば比較、それ以外は「含む」(大文字小文字を区別しない)
+function filteredRows(header, filters) {
+  const used = new Set(Object.keys(sheet.cells).filter((a) => sheet.cells[a].value).map((a) => position(a)[0]));
+  const hidden = [];
+  for (let r = header + 1; r < ROWS && used.has(r); r++) {
+    const keep = Object.entries(filters).every(([c, text]) => {
+      const shown = display(name(r, Number(c)));
+      if (!/^(<=|>=|<>|=|<|>)/.test(text)) return shown.toLowerCase().includes(text.toLowerCase());
+      let value;
+      try { value = cellValue(name(r, Number(c)), new Set()); } catch { value = shown; }
+      return matches(value, text);
+    });
+    if (!keep) hidden.push(r);
+  }
+  return hidden;
+}

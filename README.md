@@ -111,14 +111,15 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - 計算式: `+ - * / ^ &`、比較(`= <> < <= > >=`)、かっこ、文字列、`$` つきの参照、`SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`。
 - 行と列の挿入・削除(式の参照を直す。表の外へはみ出す場合は行わない)、選んだ行の昇順・降順の並べ替え、下へコピー(`Ctrl+D`)。
 - 列幅・行高の指定、選んだマスの上の行(10まで)と左の列(5まで)の固定、表示形式(整数・小数2桁・桁区切り・円・%)。保存する値は変えません。出力した HTML には固定が含まれません。
+- フィルター: 見出しのマスを選び、列の値で行を絞り込み(含む・比較、複数列)。保存はしません。
 - 下の見出し: 追加、切り替え、名前変更、複製、削除、色、並べ替え。
 - 印刷設定: 範囲、用紙、向き、余白、拡大縮小、幅合わせ、線・行列番号、白黒、左右中央、繰り返し見出し行、改ページ、ヘッダー・フッター、画面で確認。
 
-**まだ無いもの**: 結合、列幅のドラッグ変更、フィルター、条件付き書式、日付などの表示形式、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
+**まだ無いもの**: 結合、列幅のドラッグ変更、条件付き書式、日付などの表示形式、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
 
-**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; HTML export omits freezing); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
+**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; HTML export omits freezing); row filtering by column (contains or comparison, several columns; not saved); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
 
-**Not yet**: merged cells, drag-to-resize, filter, conditional formatting, date and other number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
+**Not yet**: merged cells, drag-to-resize, conditional formatting, date and other number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
 
 ## テンプレート・読み込み・書き出し / Templates, import and export
 
@@ -140,3 +141,23 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **日本語**: アプリから、HTML5・CSS3・Bootstrap の画面、TypeScript の元(`app.ts`)、Python(FastAPI、Connect 形式で REST なし)と aruaru-db の表定義を ZIP で出力します。画面は分割ファイルか `index.html` 1つを選べます。画面の表示言語は日本語・英語・中国語・韓国語から複数選べます(項目名は翻訳しません)。表は HTML だけ出力できます(再計算と部品が動き、値は保存しません)。レコードは含みません。利用者の認証が無いので、手元(127.0.0.1)だけで使ってください。確認: 出力したアプリを手元の aruaru-db につないで追加・更新・一覧・削除と拒否を確認し、ブラウザで画面を確認しました。TypeScript の型検査(`tsc`)は未実行です。`app.js` は `scripts/build-export.mjs` が `app.ts` から型を除いて作ります。
 
 **English**: From an app, download a ZIP with an HTML5/CSS3/Bootstrap screen, TypeScript source (`app.ts`), a Python backend (FastAPI, Connect style, no REST) and the aruaru-db table definition. Choose split files or a single `index.html`, and several UI languages (ja, en, zh, ko; field labels are not translated). Sheets can be exported as HTML only (recalculation and controls work, nothing is saved). Records are not included and there is no authentication, so keep it on 127.0.0.1. Verified: the generated app against a local aruaru-db (add, update, list, delete, rejections) and its screen in a browser. `tsc` type checking has not been run.
+
+## 2026-12-06 RKintone の表: フィルター / RKintone sheets: filter
+
+**日本語**
+- 見出しのマスを選んで「フィルター」を押すと、列の値で行を絞り込めます。文字は「含む」、`>=100` `<>済` のような比較も使え、複数の列を重ねられます。対象は見出しの下の、空の行まで(合計行が続いていれば対象に入ります)。
+- 絞り込み中は、隠れた行を選択・書式・消去・写し・印刷の対象にしません。行列の挿入と削除、並べ替え、下へコピー、貼り付けは先に解除が必要です。罫線は隠れた行にもかかります。
+- フィルターは保存せず、表を開き直すと解除されます。出力した HTML や Excel には含まれません。
+- 実測: 計算式の試験(フィルターを含む)と `cargo test` 9件が成功。ブラウザで絞り込み、2列の重ねがけ、矢印移動の飛び越し、並べ替えの拒否、解除、CSP 違反なしを確認。印刷物の見た目は未確認。
+- 本番の aruaru-db の入れ替えと DB パスワードの交換は、利用者の確認待ちです。
+
+**English**
+- Select a heading cell and press Filter to show only matching rows: plain text means "contains", comparisons such as `>=100` or `<>done` work, and several columns combine. The range runs from below the heading to the first empty row (adjacent total rows are included).
+- While filtered, hidden rows are excluded from selection, formatting, clearing, copying and printing. Insert/delete, sort, fill down and paste require clearing the filter first. Borders still apply to hidden rows.
+- Filters are not saved and clear when the sheet is reopened; they are not part of HTML or Excel export.
+- Verified: formula tests (including filtering) and `cargo test` (9) pass; in a browser: filtering, two columns combined, arrow keys skipping hidden rows, sort refusal, clearing, no CSP violations. Printed appearance not checked.
+- The production aruaru-db swap and the database password rotation await the user's confirmation.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: merged cells, conditional formatting, date formats, charts and per-user permissions in RKintone; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Verify before claiming done, no secrets, no new REST. Every time, update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.

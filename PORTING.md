@@ -51,3 +51,23 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 13:00。次は aruaru-db の `NULL` と `SUM`、VBA の `On Error`、RKintone の利用者の権限です。本番の aruaru-db の入れ替えは利用者の許可があるまで行わないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映をしてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo` and `aruaru-db`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 13:00. Next: `NULL` and `SUM` in aruaru-db, `On Error` in VBA, per-user permissions in RKintone. Do not swap the production aruaru-db without the user's permission. Verify before claiming done, no secrets, no new REST, update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push and update the VPS. Reply in Japanese.
+
+## 2026-12-06 RKintone の表: フィルター / RKintone sheets: filter
+
+**日本語**
+- 見出しのマスを選んで「フィルター」を押すと、列の値で行を絞り込めます。文字は「含む」、`>=100` `<>済` のような比較も使え、複数の列を重ねられます。対象は見出しの下の、空の行まで(合計行が続いていれば対象に入ります)。
+- 絞り込み中は、隠れた行を選択・書式・消去・写し・印刷の対象にしません。行列の挿入と削除、並べ替え、下へコピー、貼り付けは先に解除が必要です。罫線は隠れた行にもかかります。
+- フィルターは保存せず、表を開き直すと解除されます。出力した HTML や Excel には含まれません。
+- 実測: 計算式の試験(フィルターを含む)と `cargo test` 9件が成功。ブラウザで絞り込み、2列の重ねがけ、矢印移動の飛び越し、並べ替えの拒否、解除、CSP 違反なしを確認。印刷物の見た目は未確認。
+- 本番の aruaru-db の入れ替えと DB パスワードの交換は、利用者の確認待ちです。
+
+**English**
+- Select a heading cell and press Filter to show only matching rows: plain text means "contains", comparisons such as `>=100` or `<>done` work, and several columns combine. The range runs from below the heading to the first empty row (adjacent total rows are included).
+- While filtered, hidden rows are excluded from selection, formatting, clearing, copying and printing. Insert/delete, sort, fill down and paste require clearing the filter first. Borders still apply to hidden rows.
+- Filters are not saved and clear when the sheet is reopened; they are not part of HTML or Excel export.
+- Verified: formula tests (including filtering) and `cargo test` (9) pass; in a browser: filtering, two columns combined, arrow keys skipping hidden rows, sort refusal, clearing, no CSP violations. Printed appearance not checked.
+- The production aruaru-db swap and the database password rotation await the user's confirmation.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: merged cells, conditional formatting, date formats, charts and per-user permissions in RKintone; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Verify before claiming done, no secrets, no new REST. Every time, update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
