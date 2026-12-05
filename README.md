@@ -132,3 +132,9 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - Import: `.xlsx` `.xlsm` `.xltx` `.xltm` (values, formulas, basic styles and borders), `.csv` `.tsv` `.txt` (UTF-8 and Shift_JIS) and RKintone `.json`; columns A-Z, 200 rows. No macros, no old `.xls`; theme colors, merges, column widths, images and charts are not read.
 - Export: Excel (values and formulas only), CSV, one sheet with styles (JSON), or everything. Imports only add, and are all-or-nothing (about 4 MB).
 - Not verified: opening exported files in real Excel, and importing files produced by real Excel (tested with hand-built .xlsx files).
+
+## コード出力 / Code output
+
+**日本語**: アプリから、HTML5・CSS3・Bootstrap の画面、TypeScript の元(`app.ts`)、Python(FastAPI、Connect 形式で REST なし)と aruaru-db の表定義を ZIP で出力します。画面は分割ファイルか `index.html` 1つを選べます。画面の表示言語は日本語・英語・中国語・韓国語から複数選べます(項目名は翻訳しません)。表は HTML だけ出力できます(再計算と部品が動き、値は保存しません)。レコードは含みません。利用者の認証が無いので、手元(127.0.0.1)だけで使ってください。確認: 出力したアプリを手元の aruaru-db につないで追加・更新・一覧・削除と拒否を確認し、ブラウザで画面を確認しました。TypeScript の型検査(`tsc`)は未実行です。`app.js` は `scripts/build-export.mjs` が `app.ts` から型を除いて作ります。
+
+**English**: From an app, download a ZIP with an HTML5/CSS3/Bootstrap screen, TypeScript source (`app.ts`), a Python backend (FastAPI, Connect style, no REST) and the aruaru-db table definition. Choose split files or a single `index.html`, and several UI languages (ja, en, zh, ko; field labels are not translated). Sheets can be exported as HTML only (recalculation and controls work, nothing is saved). Records are not included and there is no authentication, so keep it on 127.0.0.1. Verified: the generated app against a local aruaru-db (add, update, list, delete, rejections) and its screen in a browser. `tsc` type checking has not been run.

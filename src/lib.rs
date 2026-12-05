@@ -1,6 +1,7 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
 pub mod csv;
+pub mod generate;
 pub mod package;
 pub mod sheet;
 pub mod store;
@@ -308,6 +309,10 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             let q: ImportData = parse(body)?;
             store.write(|d| d.import(q.package)).map(|(apps, sheets, templates)| json!({ "apps": apps, "sheets": sheets, "templates": templates }))
         }
+        "rkintone.Code/Generate" => {
+            let q: generate::Request = parse(body)?;
+            store.read(|d| d.generate(&q).map(|files| json!({ "files": files })))
+        }
         "rkintone.Sheets/Delete" => {
             let q: SheetId = parse(body)?;
             store.write(|d| d.delete_sheet(q.sheet)).map(|()| json!({}))
@@ -339,7 +344,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 9] = ["rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 10] = ["rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {
@@ -396,6 +401,9 @@ pub fn router(config: Config) -> Router {
         .route("/sheet.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/sheet.css").into()) }))
         .route("/sheet.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sheet.js").into()) }))
         .route("/io.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/io.js").into()) }))
+        .route("/formula.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/formula.js").into()) }))
+        .route("/zip.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/zip.js").into()) }))
+        .route("/gen.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/gen.js").into()) }))
         .route("/{service}/{method}", post(rpc))
         .layer(DefaultBodyLimit::max(IMPORT_LIMIT))
         .with_state(Arc::new(config))
