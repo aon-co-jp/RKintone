@@ -1,0 +1,208 @@
+"use strict";
+// ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
+const KINDS = {
+  hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
+};
+function newBlock(kind) {
+  const b = { kind, title: "", text: "", label: "", link: "", media: 0, items: [], align: "", color: "", background: "", size: 0, provider: null, video: "", app: 0 };
+  if (kind === "hero") Object.assign(b, { title: "ようこそ", text: "ここに紹介文を書きます。", label: "詳しく見る", align: "center", background: "#eaf2fb" });
+  if (kind === "heading") b.title = "見出し";
+  if (kind === "text") b.text = "ここに文章を書きます。";
+  if (kind === "image") b.size = 100;
+  if (kind === "button") Object.assign(b, { label: "ボタン", align: "center" });
+  if (kind === "list") b.text = "項目1\n項目2\n項目3";
+  if (kind === "table") b.text = "品名|価格\nコーヒー|400円\n紅茶|400円";
+  if (kind === "cards") b.items = [1, 2, 3].map((n) => ({ title: "特長 " + n, text: "説明を書きます。", media: 0, link: "" }));
+  if (kind === "contact") Object.assign(b, { title: "お問い合わせ", text: "お気軽にご連絡ください。", label: "メールを送る", link: "mailto:info@example.com" });
+  if (kind === "spacer") b.size = 40;
+  return b;
+}
+
+const block = (kind, values) => Object.assign(newBlock(kind), values);
+const page = (slug, title, blocks) => ({ slug, title, blocks });
+function site(accent, footer, pages) {
+  return { theme: { accent, background: "#ffffff", text: "#222222", font: "sans-serif", width: 960 }, footer, pages };
+}
+const SITE_TEMPLATES = {
+  blank: ["白紙 / Blank", () => site("#2e6fba", "", [page("index", "ホーム", [])])],
+  company: ["会社案内 / Company", () => site("#1f4e79", "© 株式会社サンプル", [
+    page("index", "ホーム", [block("hero", { title: "株式会社サンプル", text: "確かな技術で、暮らしを支えます。", link: "page:contact" }), block("cards", {})]),
+    page("about", "会社概要", [block("heading", { title: "会社概要" }), block("table", { text: "項目|内容\n社名|株式会社サンプル\n設立|2020年\n所在地|東京都" })]),
+    page("contact", "お問い合わせ", [block("contact", {})]),
+  ])],
+  shop: ["お店 / Shop", () => site("#b5651d", "© サンプル珈琲店", [
+    page("index", "ホーム", [block("hero", { title: "サンプル珈琲店", text: "自家焙煎の一杯をどうぞ。", label: "メニューを見る", link: "page:menu", background: "#fbf1e6" }), block("heading", { title: "営業時間" }), block("text", { text: "平日 10:00〜19:00\n土日祝 9:00〜20:00\n水曜定休" })]),
+    page("menu", "メニュー", [block("heading", { title: "メニュー" }), block("table", {})]),
+    page("access", "アクセス", [block("heading", { title: "アクセス" }), block("text", { text: "最寄り駅から徒歩5分" }), block("button", { label: "地図を開く", link: "https://www.openstreetmap.org/" })]),
+  ])],
+  factory: ["工場・製造業 / Factory", () => site("#2f6b3c", "© サンプル製作所", [
+    page("index", "ホーム", [block("hero", { title: "サンプル製作所", text: "精密加工と品質管理。", label: "設備を見る", link: "page:equipment", background: "#eaf4ec" }), block("cards", { items: [{ title: "品質", text: "全数検査と記録。", media: 0, link: "" }, { title: "納期", text: "工程を見える化。", media: 0, link: "" }, { title: "安全", text: "毎日の点検。", media: 0, link: "" }] })]),
+    page("equipment", "設備", [block("heading", { title: "主な設備" }), block("list", { text: "旋盤\nマシニングセンタ\n三次元測定機" })]),
+    page("contact", "お問い合わせ", [block("contact", { title: "見積もりのご相談" })]),
+  ])],
+  profile: ["個人・作品集 / Portfolio", () => site("#6a3d9a", "", [
+    page("index", "ホーム", [block("hero", { title: "山田 花子", text: "デザイナーです。", label: "作品を見る", link: "page:works" })]),
+    page("works", "作品", [block("heading", { title: "作品" }), block("cards", {})]),
+  ])],
+};
+
+// ── 組み立て ──
+// h = { doc, style(要素, 指定), media(番号) → URL, href(リンク) → URL, records(番号) → 行の配列, edit(要素, ブロック, 鍵) }
+function make(h, tag, text, style, name) {
+  const e = h.doc.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (name) e.className = name;
+  if (style) h.style(e, style);
+  return e;
+}
+function anchor(h, label, link, name) {
+  const a = make(h, "a", label, null, name);
+  if (link) a.setAttribute("href", h.href(link));
+  return a;
+}
+function image(h, id, alt, width) {
+  const img = make(h, "img", undefined, width ? { width: width + "%" } : null);
+  img.setAttribute("alt", alt);
+  h.media(img, id);
+  return img;
+}
+function table(h, rows) {
+  const t = make(h, "table");
+  rows.forEach((cells, i) => { const tr = make(h, "tr"); tr.append(...cells.map((c) => make(h, i ? "td" : "th", c))); t.append(tr); });
+  const scroll = make(h, "div", undefined, null, "scroll");
+  scroll.append(t);
+  return scroll;
+}
+function renderBlock(h, b) {
+  const style = {};
+  if (b.align) style.textAlign = b.align;
+  if (b.color) style.color = b.color;
+  if (b.background) style.backgroundColor = b.background;
+  const box = make(h, "section", undefined, style, "b b-" + b.kind);
+  const text = (tag, key, name) => { const e = make(h, tag, b[key], null, name); h.edit(e, b, key); return e; };
+  const button = () => { const a = anchor(h, b.label, b.link, "btn"); h.edit(a, b, "label"); return a; };
+  const lines = () => b.text.split("\n").filter((l) => l.trim());
+  if (b.kind === "hero") {
+    if (b.media) box.append(image(h, b.media, b.title, 100));
+    box.append(text("h1", "title"), text("p", "text", "pre"));
+    if (b.label) box.append(button());
+  } else if (b.kind === "heading") box.append(text(b.size === 1 ? "h1" : b.size === 3 ? "h3" : "h2", "title"));
+  else if (b.kind === "text") box.append(text("p", "text", "pre"));
+  else if (b.kind === "image") {
+    if (!b.media) box.append(make(h, "p", "(右の欄で写真を選びます / Choose a photo)", null, "hint"));
+    else if (b.link) { const a = anchor(h, "", b.link); a.append(image(h, b.media, b.title, b.size || 100)); box.append(a); }
+    else box.append(image(h, b.media, b.title, b.size || 100));
+    if (b.text) box.append(text("p", "text", "caption"));
+  } else if (b.kind === "button") box.append(button());
+  else if (b.kind === "list") { const ul = make(h, "ul"); ul.append(...lines().map((l) => make(h, "li", l))); box.append(ul); }
+  else if (b.kind === "table") box.append(table(h, lines().map((l) => l.split("|"))));
+  else if (b.kind === "cards") {
+    const grid = make(h, "div", undefined, null, "grid");
+    for (const item of b.items) {
+      const card = make(h, "div", undefined, null, "card");
+      if (item.media) card.append(image(h, item.media, item.title, 100));
+      const title = make(h, "h3", item.title), body = make(h, "p", item.text, null, "pre");
+      h.edit(title, item, "title"); h.edit(body, item, "text");
+      card.append(title, body);
+      if (item.link) card.append(anchor(h, "詳しく / More", item.link));
+      grid.append(card);
+    }
+    box.append(grid);
+  } else if (b.kind === "video") {
+    if (b.video) {
+      const frame = make(h, "iframe", undefined, null, "movie");
+      frame.setAttribute("title", b.title || "video");
+      frame.setAttribute("allow", "fullscreen; encrypted-media; picture-in-picture");
+      frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+      frame.setAttribute("src", { youtube: "https://www.youtube-nocookie.com/embed/", vimeo: "https://player.vimeo.com/video/", niconico: "https://embed.nicovideo.jp/watch/" }[b.provider] + b.video);
+      box.append(frame);
+    } else if (b.media) {
+      const video = make(h, "video", undefined, null, "movie");
+      video.setAttribute("controls", "");
+      h.media(video, b.media);
+      box.append(video);
+    } else box.append(make(h, "p", "(右の欄で動画の URL かファイルを指定します / Set a video)", null, "hint"));
+  } else if (b.kind === "contact") box.append(text("h2", "title"), text("p", "text", "pre"), button());
+  else if (b.kind === "records") {
+    if (b.title) box.append(text("h2", "title"));
+    const rows = h.records(b.app);
+    box.append(rows ? table(h, rows) : make(h, "p", "(右の欄でアプリを選びます / Choose an app)", null, "hint"));
+  } else if (b.kind === "divider") box.append(make(h, "hr"));
+  else if (b.kind === "spacer") box.append(make(h, "div", undefined, { height: (b.size || 40) + "px" }));
+  return box;
+}
+function renderHeader(h, name, content, current) {
+  const header = make(h, "header"), nav = make(h, "nav");
+  header.append(make(h, "strong", name), nav);
+  content.pages.forEach((p, i) => { const a = anchor(h, p.title, "page:" + p.slug, i === current ? "here" : ""); nav.append(a); });
+  return header;
+}
+
+// 公開するページと編集画面で使う見た目。`root` はその外枠のセレクター
+function siteStyle(theme, root) {
+  const r = (s) => s.split(",").map((x) => root + " " + x.trim()).join(",");
+  return [
+    root + "{background:" + theme.background + ";color:" + theme.text + ";font-family:" + theme.font + ";line-height:1.7;margin:0}",
+    r("header") + "{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding:12px 20px;background:" + theme.accent + ";color:#fff}",
+    r("nav") + "{display:flex;flex-wrap:wrap;gap:4px 16px}",
+    r("nav a") + "{color:#fff;text-decoration:none}", r("nav a.here") + "{border-bottom:2px solid #fff}",
+    r("main") + "{max-width:" + theme.width + "px;margin:0 auto;padding:0 12px}",
+    r(".b") + "{padding:12px 8px;overflow-wrap:anywhere}", r(".b-hero") + "{padding:48px 16px}",
+    r("h1,h2,h3") + "{margin:.3em 0;line-height:1.3}", r("h2") + "{border-left:6px solid " + theme.accent + ";padding-left:10px}", r(".b-hero h2,.b-contact h2") + "{border:0;padding:0}",
+    r(".pre") + "{white-space:pre-wrap}", r("img") + "{max-width:100%;height:auto}", r("a") + "{color:" + theme.accent + "}",
+    r("a.btn") + "{display:inline-block;background:" + theme.accent + ";color:#fff;padding:10px 28px;border-radius:6px;text-decoration:none}",
+    r(".grid") + "{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}",
+    r(".card") + "{border:1px solid #ccc;border-radius:8px;padding:12px;background:#fff;color:#222}",
+    r(".scroll") + "{overflow-x:auto}", r("table") + "{border-collapse:collapse;width:100%;text-align:left}", r("th,td") + "{border:1px solid #bbb;padding:6px 10px}", r("th") + "{background:#f0f0f0;color:#222}",
+    r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
+  ].join("\n");
+}
+
+// 書き出すファイルの一覧 [名前, 内容]。media(番号) は { name, bytes } を返す
+async function siteFiles(name, content, media, records) {
+  const files = [], assets = new Map(), tables = new Map(), rules = new Map();
+  for (const p of content.pages) for (const b of p.blocks) {
+    for (const id of [b.media, ...b.items.map((i) => i.media)]) if (id && !assets.has(id)) assets.set(id, await media(id));
+    if (b.kind === "records" && b.app && !tables.has(b.app)) tables.set(b.app, await records(b.app));
+  }
+  const file = (slug) => slug + ".html";
+  // 最初のページは、名前にかかわらず index.html
+  const slugs = new Map(content.pages.map((p, i) => [p.slug, i ? p.slug : "index"]));
+  for (const [i, p] of content.pages.entries()) {
+    const doc = document.implementation.createHTMLDocument("");
+    const h = {
+      doc,
+      // 指定ごとにクラスを作り、見た目は style.css にまとめる
+      style(e, style) {
+        const text = Object.entries(style).map(([k, v]) => k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()) + ":" + v).join(";");
+        if (!text) return;
+        if (!rules.has(text)) rules.set(text, "s" + (rules.size + 1));
+        e.classList.add(rules.get(text));
+      },
+      media: (e, id) => e.setAttribute("src", "media/" + assets.get(id).name),
+      href: (link) => link.startsWith("page:") ? file(slugs.get(link.slice(5)) || "index") : link,
+      records: (app) => tables.get(app),
+      edit() {},
+    };
+    doc.documentElement.lang = "ja";
+    const meta = (attributes) => { const m = doc.createElement("meta"); for (const [k, v] of Object.entries(attributes)) m.setAttribute(k, v); return m; };
+    const css = doc.createElement("link");
+    css.rel = "stylesheet"; css.setAttribute("href", "style.css");
+    const title = doc.createElement("title");
+    title.textContent = i ? p.title + " | " + name : name;
+    doc.head.replaceChildren(meta({ charset: "utf-8" }), meta({ name: "viewport", content: "width=device-width, initial-scale=1" }), title, css);
+    doc.body.className = "site";
+    const main = doc.createElement("main");
+    main.append(...p.blocks.map((b) => renderBlock(h, b)));
+    doc.body.append(renderHeader(h, name, content, i), main);
+    if (content.footer) doc.body.append(make(h, "footer", content.footer));
+    files.push([file(i ? p.slug : "index"), "<!doctype html>\n" + doc.documentElement.outerHTML]);
+  }
+  // 後に書いた指定が勝つように、ブロックごとの見た目は最後に置く
+  const own = [...rules].map(([text, cls]) => ".site ." + cls + "{" + text + "}");
+  files.push(["style.css", "body{margin:0}\n" + siteStyle(content.theme, ".site").replace(/^\.site\{/, "body.site{") + "\n" + own.join("\n") + "\n"]);
+  for (const a of assets.values()) files.push(["media/" + a.name, a.bytes]);
+  return files;
+}

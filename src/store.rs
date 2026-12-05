@@ -73,6 +73,10 @@ pub struct Data {
     #[serde(default)]
     pub seeded: bool,
     #[serde(default)]
+    pub sites: BTreeMap<u64, crate::site::Site>,
+    #[serde(default)]
+    pub last_site: u64,
+    #[serde(default)]
     pub media: BTreeMap<u64, crate::media::Media>,
     #[serde(default)]
     pub last_media: u64,

@@ -8,6 +8,7 @@ pub mod kintone;
 pub mod media;
 pub mod package;
 pub mod sheet;
+pub mod site;
 pub mod store;
 pub mod summary;
 pub mod template;
@@ -237,6 +238,28 @@ struct SummaryRecords {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SiteId {
+    site: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateSite {
+    name: String,
+    content: site::Content,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveSite {
+    site: u64,
+    revision: u64,
+    name: String,
+    content: site::Content,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ListRecords {
     app: u64,
     /// この項目に `equals` と同じ値を持つレコードだけ返す。
@@ -455,6 +478,26 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             let q: TemplateId = parse(body)?;
             store.write(|d| d.delete_template(q.id)).map(|()| json!({}))
         }
+        "rkintone.Sites/List" => {
+            let Empty {} = parse(body)?;
+            store.read(|d| Ok(json!({ "sites": d.sites.values().map(|s| json!({ "site": s.id, "name": s.name })).collect::<Vec<_>>() })))
+        }
+        "rkintone.Sites/Get" => {
+            let q: SiteId = parse(body)?;
+            store.read(|d| d.site(q.site).map(|s| json!({ "site": s.id, "name": s.name, "revision": s.revision, "content": s.content })))
+        }
+        "rkintone.Sites/Create" => {
+            let q: CreateSite = parse(body)?;
+            store.write(|d| d.create_site(q.name, q.content)).map(|site| json!({ "site": site }))
+        }
+        "rkintone.Sites/Save" => {
+            let q: SaveSite = parse(body)?;
+            store.write(|d| d.save_site(q.site, q.revision, q.name, q.content)).map(|revision| json!({ "revision": revision }))
+        }
+        "rkintone.Sites/Delete" => {
+            let q: SiteId = parse(body)?;
+            store.write(|d| d.delete_site(q.site)).map(|()| json!({}))
+        }
         "rkintone.Data/Export" => {
             let q: ExportData = parse(body)?;
             store.read(|d| d.export(q.app, q.sheet).map(|p| json!({ "package": p })))
@@ -499,7 +542,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 15] = ["rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 17] = ["rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {
@@ -538,7 +581,7 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
         return fail(e);
     }
     let limit = match name.as_str() {
-        "rkintone.Data/Import" | "rkintone.Kintone/Import" => IMPORT_LIMIT,
+        "rkintone.Data/Import" | "rkintone.Kintone/Import" | "rkintone.Sites/Create" | "rkintone.Sites/Save" => IMPORT_LIMIT,
         "rkintone.Media/Append" => media::APPEND_LIMIT,
         _ => BODY_LIMIT,
     };
@@ -557,6 +600,10 @@ pub fn router(config: Config) -> Router {
     Router::new()
         .route("/", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/index.html").into()) }))
         .route("/app.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/app.js").into()) }))
+        .route("/site", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/site.html").into()) }))
+        .route("/site.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/site.js").into()) }))
+        .route("/sitecore.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sitecore.js").into()) }))
+        .route("/site.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/site.css").into()) }))
         .route("/sheet", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/sheet.html").into()) }))
         .route("/sheet.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/sheet.css").into()) }))
         .route("/sheet.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sheet.js").into()) }))

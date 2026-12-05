@@ -85,6 +85,25 @@ async fn merged_ranges_are_checked() {
 }
 
 #[tokio::test]
+async fn sites_are_checked_and_saved() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let content = |link: &str, slug: &str| json!({ "theme": { "accent": "#2e6fba", "background": "#ffffff", "text": "#222222", "font": "sans-serif", "width": 960 }, "pages": [{ "slug": "index", "title": "t", "blocks": [{ "kind": "button", "label": "x", "link": link }] }, { "slug": slug, "title": "u" }] });
+    assert_eq!(call(&app, "Sites/Create", json!({ "name": "s", "content": content("page:about", "about") })).await, (200, json!({ "site": 1 })));
+    for (link, slug) in [("javascript:alert(1)", "a"), ("data:text/html,x", "a"), ("https://a b", "a"), ("", "index"), ("", "../x")] {
+        assert_eq!(call(&app, "Sites/Create", json!({ "name": "s", "content": content(link, slug) })).await.0, 400, "{link} {slug}");
+    }
+    let save = |revision: u64| call(&app, "Sites/Save", json!({ "site": 1, "revision": revision, "name": "s2", "content": content("https://example.com/", "about") }));
+    assert_eq!(save(1).await, (200, json!({ "revision": 2 })));
+    assert_eq!(save(1).await.0, 409);
+    let (_, exported) = call(&app, "Data/Export", json!({})).await;
+    assert_eq!(exported["package"]["sites"][0]["name"], "s2");
+    assert_eq!(call(&app, "Data/Import", json!({ "package": exported["package"] })).await.0, 200);
+    assert_eq!(call(&app, "Sites/List", json!({})).await.1["sites"].as_array().unwrap().len(), 2);
+    assert_eq!(call(&app, "Sites/Delete", json!({ "site": 1 })).await.0, 200);
+    assert_eq!(call(&app, "Sites/Get", json!({ "site": 1 })).await.0, 404);
+}
+
+#[tokio::test]
 async fn calls_from_elsewhere_are_refused() {
     let app = router(Config { store: Store::memory(), token: None, read_token: None });
     let body = || "{}".to_string();
