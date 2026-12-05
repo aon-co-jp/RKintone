@@ -66,6 +66,10 @@ pub struct Data {
     /// サンプルを登録済みか(消しても戻さないため)
     #[serde(default)]
     pub seeded: bool,
+    #[serde(default)]
+    pub media: BTreeMap<u64, crate::media::Media>,
+    #[serde(default)]
+    pub last_media: u64,
 }
 
 /// Connect のエラーコードと説明。
@@ -154,11 +158,12 @@ pub fn check_values(fields: &[Field], mut values: Values) -> Result<Values, Erro
 pub struct Store {
     path: Option<PathBuf>,
     data: Mutex<Data>,
+    pub(crate) blobs: crate::media::Blobs,
 }
 
 impl Store {
     pub fn memory() -> Self {
-        Store { path: None, data: Mutex::new(Data::default()) }
+        Store { path: None, data: Mutex::new(Data::default()), blobs: crate::media::Blobs::Memory(Mutex::default()) }
     }
 
     /// ファイルがあれば読む。壊れている場合は、空で上書きしないようにエラーにする。
@@ -171,7 +176,10 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Data::default(),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        Ok(Store { path: Some(path), data: Mutex::new(data) })
+        // 写真と動画の中身は、データのファイル名に .media を足したフォルダーに置く
+        let mut media = path.clone().into_os_string();
+        media.push(".media");
+        Ok(Store { path: Some(path), data: Mutex::new(data), blobs: crate::media::Blobs::Dir(media.into()) })
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&Data) -> Result<T, Error>) -> Result<T, Error> {

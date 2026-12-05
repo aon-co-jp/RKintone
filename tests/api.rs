@@ -204,6 +204,50 @@ async fn sheet_layout_and_formats_are_checked_and_kept() {
 }
 
 #[tokio::test]
+async fn media_is_checked_stored_in_chunks_and_pruned() {
+    use base64::Engine;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let path = std::env::temp_dir().join(format!("rkintone-media-{}.json", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("rkintone-media-{}.json.media", std::process::id()));
+    let _ = (std::fs::remove_file(&path), std::fs::remove_dir_all(&folder));
+    let app = router(Config { store: Store::open(path.clone()).unwrap(), token: Some("w".into()), read_token: Some("r".into()) });
+    let headers = |t: &'static str| [("host", "x"), ("content-type", "application/json"), ("x-rkintone", "1"), ("authorization", t)];
+    let w = headers("Bearer w");
+    let ask = |method: &'static str, body: Value| send(&app, method, &w, body.to_string());
+    let png = b"\x89PNG\r\n\x1a\n0123456789";
+    for bad in [json!({ "name": "a.svg", "type": "image/svg+xml", "size": 10 }), json!({ "name": "a.png", "type": "image/png", "size": 0 }), json!({ "name": "a.png", "type": "image/png", "size": 10485761 })] {
+        assert_eq!(ask("Media/Create", bad).await.0, 400);
+    }
+    assert_eq!(ask("Media/Create", json!({ "name": "a.png", "type": "image/png", "size": png.len() })).await.1["media"], 1);
+    assert_eq!(ask("Media/Append", json!({ "media": 1, "offset": 0, "data": b64(b"<html>12") })).await.0, 400);
+    assert_eq!(ask("Media/Append", json!({ "media": 1, "offset": 0, "data": b64(&png[..10]) })).await.1["received"], 10);
+    assert_eq!(ask("Media/Read", json!({ "media": 1 })).await.0, 400);
+    assert_eq!(ask("Media/Append", json!({ "media": 1, "offset": 0, "data": b64(&png[..10]) })).await.0, 409);
+    assert_eq!(ask("Media/Append", json!({ "media": 1, "offset": 10, "data": b64(&png[10..]) })).await.1["received"], png.len());
+    let r = headers("Bearer r");
+    let (status, read) = send(&app, "Media/Read", &r, json!({ "media": 1 }).to_string()).await;
+    assert_eq!((status, read["data"].as_str().unwrap()), (200, b64(png).as_str()));
+    assert_eq!(send(&app, "Media/Delete", &r, json!({ "media": 1 }).to_string()).await.0, 403);
+    // 大きな本文は Media/Append だけが受け取る
+    assert_eq!(ask("Media/Create", json!({ "name": "v.mp4", "type": "video/mp4", "size": 2_000_000 })).await.1["media"], 2);
+    let mut first = vec![0u8; 786_432];
+    first[4..8].copy_from_slice(b"ftyp");
+    assert_eq!(ask("Media/Append", json!({ "media": 2, "offset": 0, "data": b64(&first) })).await.1["received"], 786_432);
+    assert_eq!(ask("Sheets/Create", json!({ "name": "x".repeat(70_000) })).await.0, 413);
+    ask("Sheets/Create", json!({ "name": "s" })).await;
+    let link = |provider: &str, video: &str| json!({ "A1": { "control": { "type": "link", "provider": provider, "video": video, "poster": 1 } } });
+    for (p, v) in [("youtube", "\"><script>"), ("niconico", "12"), ("vimeo", "abc")] {
+        assert_eq!(ask("Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": link(p, v) })).await.0, 400);
+    }
+    assert_eq!(ask("Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": link("youtube", "dQw4w9WgXcQ") })).await.0, 200);
+    assert_eq!(ask("Media/Prune", json!({})).await.1["removed"], 1);
+    assert!(folder.join("1").exists() && !folder.join("2").exists());
+    assert_eq!(ask("Media/Delete", json!({ "media": 1 })).await.0, 200);
+    assert!(!folder.join("1").exists());
+    let _ = (std::fs::remove_file(&path), std::fs::remove_dir_all(&folder));
+}
+
+#[tokio::test]
 async fn code_generation_splits_or_joins_and_escapes() {
     let app = router(Config { store: Store::memory(), token: None, read_token: None });
     call(&app, "Apps/Create", json!({ "name": "</script><b>x", "fields": [{ "code": "t", "label": "件名", "type": "text" }] })).await;

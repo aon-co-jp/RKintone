@@ -112,14 +112,15 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - 行と列の挿入・削除(式の参照を直す。表の外へはみ出す場合は行わない)、選んだ行の昇順・降順の並べ替え、下へコピー(`Ctrl+D`)。
 - 列幅・行高の指定、選んだマスの上の行(10まで)と左の列(5まで)の固定、表示形式(整数・小数2桁・桁区切り・円・%)。保存する値は変えません。出力した HTML には固定が含まれません。
 - フィルター: 見出しのマスを選び、列の値で行を絞り込み(含む・比較、複数列)。保存はしません。
+- 写真と動画: マスにアップロードして置き、写真を押して表示・再生。YouTube・Vimeo・ニコニコの URL も置けます(詳しくは下の節)。
 - 下の見出し: 追加、切り替え、名前変更、複製、削除、色、並べ替え。
 - 印刷設定: 範囲、用紙、向き、余白、拡大縮小、幅合わせ、線・行列番号、白黒、左右中央、繰り返し見出し行、改ページ、ヘッダー・フッター、画面で確認。
 
-**まだ無いもの**: 結合、列幅のドラッグ変更、条件付き書式、日付などの表示形式、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
+**まだ無いもの**: 結合、列幅のドラッグ変更、条件付き書式、日付などの表示形式、上記以外の関数、別の表の参照、グラフ、ピボット、図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
 
-**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; HTML export omits freezing); row filtering by column (contains or comparison, several columns; not saved); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
+**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; HTML export omits freezing); row filtering by column (contains or comparison, several columns; not saved); uploaded photos and videos in cells and YouTube/Vimeo/Niconico links, played on click; bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
 
-**Not yet**: merged cells, drag-to-resize, conditional formatting, date and other number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
+**Not yet**: merged cells, drag-to-resize, conditional formatting, date and other number formats, other functions, cross-sheet references, charts, pivot tables, shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
 
 ## テンプレート・読み込み・書き出し / Templates, import and export
 
@@ -161,3 +162,27 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: merged cells, conditional formatting, date formats, charts and per-user permissions in RKintone; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Verify before claiming done, no secrets, no new REST. Every time, update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
+
+## 2026-12-06 RKintone の表: 写真・動画のアップロードと動画 URL の再生 / RKintone sheets: photos, videos and video links
+
+**日本語**
+- 表のマスに、写真(PNG・JPEG・GIF・WebP、10MB まで)と動画(MP4・WebM、100MB まで)をアップロードして置けます。写真(表紙)を押すと開いて再生します。動画には表紙の写真を後から付けられます。
+- YouTube・Vimeo・ニコニコ動画の URL を置くと、押したときに再生します。URL はそのまま保存せず、サイトと動画の番号だけを保存します。
+- 中身は `<データのファイル>.media` フォルダーに保存し、Connect(`rkintone.Media/Create・Append・Read・List・Delete・Prune`)で分けて送受信します。全体で 1GB・1000 件まで。種類は先頭のバイトでも確かめます。SVG は受け付けません。
+- 注意: YouTube の表紙は表を開くと Google の画像サーバーから読み込みます。再生すると各動画サイトに接続します。
+- 注意: JSON の書き出しに写真・動画の中身は含まれません(別の環境では「見つかりません」になります)。バックアップはデータのファイルと `.media` フォルダーを一緒に取ってください。Excel・印刷・出力した HTML では、写真と動画は文字(動画 URL はリンク)になります。
+- 実測: `cargo test` 10件と node の試験が成功。ブラウザで写真と約5MBの WebM のアップロード、表紙、写真の表示、動画の再生、YouTube の埋め込み表示(音を出さないため自動再生を切って確認)、開き直し後の保持、CSP 違反なし。
+- 未確認: MP4 の再生、Vimeo とニコニコの実際の再生、100MB 近いファイル。アプリのレコードの添付欄は次の作業です。
+
+**English**
+- Sheet cells can hold uploaded photos (PNG, JPEG, GIF, WebP up to 10 MB) and videos (MP4, WebM up to 100 MB); clicking the picture opens or plays it, and a poster photo can be added to a video.
+- YouTube, Vimeo and Niconico URLs can be placed and played on click; only the site and video id are stored.
+- Files live in the `<data file>.media` folder and travel in chunks over Connect (`rkintone.Media/Create, Append, Read, List, Delete, Prune`), limited to 1 GB and 1000 files; the content is checked against its type and SVG is refused.
+- Note: YouTube thumbnails load from Google's image server when a sheet is open, and playing contacts the video site.
+- Note: JSON export does not include media bytes; back up the data file together with the `.media` folder. Excel, print and exported HTML show media as text (video links as links).
+- Verified: `cargo test` (10) and node tests pass; in a browser: uploading a photo and a ~5 MB WebM, posters, showing the photo, playing the video, the YouTube embed (autoplay disabled for the test to avoid sound), persistence after reload, no CSP violations.
+- Unverified: MP4 playback, real Vimeo and Niconico playback, files near 100 MB. An attachment field for app records is next.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone のアプリのレコードの写真・動画欄、結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: photo/video fields in RKintone app records, merged cells, conditional formatting, date formats, charts, per-user permissions; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.

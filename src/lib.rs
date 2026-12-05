@@ -2,6 +2,7 @@
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
 pub mod csv;
 pub mod generate;
+pub mod media;
 pub mod package;
 pub mod sheet;
 pub mod store;
@@ -150,6 +151,37 @@ struct UpdateSheet {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CreateMedia {
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
+    size: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AppendMedia {
+    media: u64,
+    offset: u64,
+    data: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadMedia {
+    media: u64,
+    #[serde(default)]
+    offset: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MediaId {
+    media: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ImportRecords {
     app: u64,
     csv: String,
@@ -256,6 +288,30 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             })
             .map(|()| json!({ "added": rows.len() }))
         }
+        "rkintone.Media/Create" => {
+            let q: CreateMedia = parse(body)?;
+            store.create_media(q.name, q.kind, q.size).map(|media| json!({ "media": media, "chunk": media::CHUNK }))
+        }
+        "rkintone.Media/Append" => {
+            let q: AppendMedia = parse(body)?;
+            store.append_media(q.media, q.offset, &q.data).map(|received| json!({ "received": received }))
+        }
+        "rkintone.Media/Read" => {
+            let q: ReadMedia = parse(body)?;
+            store.read_media(q.media, q.offset).map(|(m, data)| json!({ "type": m.kind, "name": m.name, "size": m.size, "data": data }))
+        }
+        "rkintone.Media/List" => {
+            let Empty {} = parse(body)?;
+            store.read(|d| Ok(json!({ "media": d.media.values().collect::<Vec<_>>() })))
+        }
+        "rkintone.Media/Delete" => {
+            let q: MediaId = parse(body)?;
+            store.delete_media(q.media).map(|()| json!({}))
+        }
+        "rkintone.Media/Prune" => {
+            let Empty {} = parse(body)?;
+            store.prune_media().map(|removed| json!({ "removed": removed }))
+        }
         "rkintone.Sheets/Create" => {
             let q: CreateSheet = parse(body)?;
             store.write(|d| d.create_sheet(q.name)).map(|id| json!({ "sheet": id }))
@@ -337,7 +393,7 @@ fn respond(status: StatusCode, content_type: &'static str, body: String) -> Resp
         (header::CONTENT_TYPE, content_type),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::CACHE_CONTROL, "no-store"),
-        (header::CONTENT_SECURITY_POLICY, "default-src 'self'; frame-ancestors 'none'"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'self'; img-src 'self' blob: https://i.ytimg.com; media-src blob:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://embed.nicovideo.jp; frame-ancestors 'none'"),
     ];
     (status, headers, body).into_response()
 }
@@ -355,7 +411,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 10] = ["rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 12] = ["rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {
@@ -393,7 +449,12 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
     if let Err(e) = guard(&config, &name, &headers) {
         return fail(e);
     }
-    if name != "rkintone.Data/Import" && body.len() > BODY_LIMIT {
+    let limit = match name.as_str() {
+        "rkintone.Data/Import" => IMPORT_LIMIT,
+        "rkintone.Media/Append" => media::APPEND_LIMIT,
+        _ => BODY_LIMIT,
+    };
+    if body.len() > limit {
         return respond(StatusCode::PAYLOAD_TOO_LARGE, "application/json", json!({ "code": "resource_exhausted", "message": "body is too large" }).to_string());
     }
     // 保存はディスクを待つので、別のスレッドで行う
@@ -414,6 +475,8 @@ pub fn router(config: Config) -> Router {
         .route("/io.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/io.js").into()) }))
         .route("/formula.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/formula.js").into()) }))
         .route("/zip.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/zip.js").into()) }))
+        .route("/video.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/video.js").into()) }))
+        .route("/media.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/media.js").into()) }))
         .route("/gen.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/gen.js").into()) }))
         .route("/{service}/{method}", post(rpc))
         .layer(DefaultBodyLimit::max(IMPORT_LIMIT))

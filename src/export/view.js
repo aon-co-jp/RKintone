@@ -12,6 +12,13 @@ function size() {
 function entry(a) { return (sheet.cells[a] = sheet.cells[a] || { value: "", style: {} }); }
 function widget(a, cell, value) {
   const control = cell.control;
+  if (control.type === "photo" || control.type === "video") { const s = document.createElement("span"); s.textContent = control.type === "photo" ? "[写真 / photo]" : "[動画 / video]"; return s; }
+  if (control.type === "link") {
+    const l = document.createElement("a");
+    l.href = { youtube: "https://www.youtube.com/watch?v=", vimeo: "https://vimeo.com/", niconico: "https://www.nicovideo.jp/watch/" }[control.provider] + encodeURIComponent(control.video);
+    l.textContent = "[動画 / video]"; l.target = "_blank"; l.rel = "noopener noreferrer";
+    return l;
+  }
   if (control.type === "button") {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = control.label;

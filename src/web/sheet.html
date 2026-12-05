@@ -69,6 +69,10 @@
   <button type="button" data-control="slider">スライダー</button>
   <button type="button" data-control="button">ボタン</button>
   <button type="button" data-control="">部品を外す</button>
+  | <button type="button" id="addphoto">写真 / Photo</button><button type="button" id="addvideo">動画 / Video</button>
+  <button type="button" id="addlink">動画のURL / Video link</button><button type="button" id="addposter">表紙の写真 / Poster</button>
+  <button type="button" id="prunemedia">未使用の写真・動画を削除 / Remove unused</button>
+  <input type="file" id="mediafile" hidden>
   <button type="button" id="form">フォーム入力 / Form</button>
 </div>
 <div class="bar">
@@ -109,11 +113,14 @@
   <label>フッター / Footer <input name="footer"></label>
   <button value="print">印刷 / Print</button> <button value="preview">画面で確認 / Preview</button> <button value="cancel">取消 / Cancel</button>
 </form></dialog>
+<dialog id="player"><button type="button" id="closeplayer">閉じる / Close</button><div id="playerbody"></div></dialog>
 <div id="printarea"></div>
 <script src="/formula.js"></script>
 <script src="/zip.js"></script>
+<script src="/video.js"></script>
 <script src="/sheet.js"></script>
 <script src="/io.js"></script>
+<script src="/media.js"></script>
 <script src="/gen.js"></script>
 </body>
 </html>
