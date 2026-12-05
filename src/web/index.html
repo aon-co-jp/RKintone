@@ -29,6 +29,10 @@ price,金額,number</textarea></p>
   <h2 id="appname"></h2>
   <p>検索 / Search: <input id="search" type="search"> <span id="count"></span></p>
   <table border="1"><thead></thead><tbody></tbody></table>
+  <details id="summary"><summary>集計 / Totals</summary>
+    <p>まとめる項目 / Group by: <select id="group"></select> 日付は月ごとです。保存されている全レコードが対象です。</p>
+    <table border="1"><thead></thead><tbody></tbody></table>
+  </details>
   <h3 id="formtitle"></h3>
   <form id="add"><div id="inputs"></div><button id="submit">レコードを追加 / Add record</button> <button type="button" id="cancel" hidden>編集をやめる / Cancel</button></form>
   <h3>CSV</h3>

@@ -9,6 +9,7 @@ pub mod media;
 pub mod package;
 pub mod sheet;
 pub mod store;
+pub mod summary;
 pub mod template;
 
 use axum::body::Bytes;
@@ -228,6 +229,14 @@ struct ImportRecords {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SummaryRecords {
+    app: u64,
+    #[serde(default)]
+    group: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ListRecords {
     app: u64,
     /// この項目に `equals` と同じ値を持つレコードだけ返す。
@@ -309,6 +318,10 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
         "rkintone.Records/Delete" => {
             let q: RecordId = parse(body)?;
             store.write(|d| d.delete_record(q.app, q.id)).map(|()| json!({}))
+        }
+        "rkintone.Records/Summary" => {
+            let q: SummaryRecords = parse(body)?;
+            store.read(|d| summary::summarize(d.app(q.app)?, q.group.as_deref()))
         }
         "rkintone.Records/Export" => {
             let q: AppId = parse(body)?;
@@ -486,7 +499,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 14] = ["rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 15] = ["rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {

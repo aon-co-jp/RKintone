@@ -94,6 +94,33 @@ async function open(app) {
   table.tHead.replaceChildren(head);
   drawRows();
   drawForm();
+  const groupable = current.fields.filter((f) => ["text", "choice", "date"].includes(f.type));
+  $("group").replaceChildren(new Option("(全体のみ / Overall only)", ""), ...groupable.map((f) => new Option(f.label, f.code)));
+  if ($("summary").open) await drawSummary();
+}
+
+// 集計の表。行はまとまりと数の項目、列は件数・合計・平均・最小・最大
+async function drawSummary() {
+  const app = current.app, group = $("group").value;
+  const result = await call("Records/Summary", { app, group: group || null });
+  if (current.app !== app || $("group").value !== group) return;
+  const head = element("tr");
+  head.append(...["まとまり / Group", "件数 / Records", "項目 / Field", "合計 / Sum", "平均 / Average", "最小 / Min", "最大 / Max"].map((t) => element("th", t)));
+  const label = (code) => current.fields.find((f) => f.code === code).label;
+  const rows = [];
+  for (const g of [...result.groups, { key: null, count: result.count, totals: result.totals }]) {
+    const name = g.key === null ? "全体 / All" : g.key || "(空欄 / empty)";
+    const codes = result.fields.filter((c) => g.totals[c]);
+    for (const code of codes.length ? codes : [null]) {
+      const t = code ? g.totals[code] : null;
+      const tr = element("tr");
+      tr.append(...[name, g.count, code ? label(code) : "", ...["sum", "average", "min", "max"].map((k) => t ? t[k].toLocaleString("ja-JP", { maximumFractionDigits: 4 }) : "")].map((v) => element("td", v)));
+      rows.push(tr);
+    }
+  }
+  const table = $("summary").querySelector("table");
+  table.tHead.replaceChildren(head);
+  table.tBodies[0].replaceChildren(...rows);
 }
 
 function drawRows() {
@@ -200,6 +227,8 @@ $("useapptemplate").onclick = () => run(async () => {
   await open(app);
 });
 $("search").oninput = drawRows;
+$("group").onchange = () => run(drawSummary);
+$("summary").ontoggle = () => { if ($("summary").open && current) run(drawSummary); };
 $("cancel").onclick = () => { editing = null; drawForm(); };
 
 $("prunemedia").onclick = () => run(async () => {
