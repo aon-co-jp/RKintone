@@ -76,6 +76,8 @@
   <button value="delete">削除 / Delete</button> <button value="cancel">閉じる / Close</button>
 </form></dialog>
 
+<details><summary>コード出力 / Code output(表は HTML のみ)</summary><div id="generate" data-kind="sheet"></div></details>
+
 <dialog id="dialog"><form method="dialog"><h3 id="title"></h3><div id="inputs"></div><button value="ok">OK</button> <button value="cancel">取消 / Cancel</button></form></dialog>
 
 <dialog id="printdialog"><form method="dialog">
@@ -97,7 +99,10 @@
   <button value="print">印刷 / Print</button> <button value="preview">画面で確認 / Preview</button> <button value="cancel">取消 / Cancel</button>
 </form></dialog>
 <div id="printarea"></div>
+<script src="/formula.js"></script>
+<script src="/zip.js"></script>
 <script src="/sheet.js"></script>
 <script src="/io.js"></script>
+<script src="/gen.js"></script>
 </body>
 </html>

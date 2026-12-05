@@ -182,3 +182,26 @@ async fn templates_sample_and_packages() {
     assert_eq!(call(&other, "Data/Import", json!({ "package": bad })).await.0, 400);
     assert_eq!(call(&other, "Data/Export", json!({})).await.1["package"], package);
 }
+
+#[tokio::test]
+async fn code_generation_splits_or_joins_and_escapes() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    call(&app, "Apps/Create", json!({ "name": "</script><b>x", "fields": [{ "code": "t", "label": "件名", "type": "text" }] })).await;
+    let ask = |targets: Value, layout: &str, languages: Value| call(&app, "Code/Generate", json!({ "app": 1, "targets": targets, "layout": layout, "languages": languages }));
+    let (status, split) = ask(json!(["html", "typescript", "python"]), "split", json!(["ja", "en"])).await;
+    assert_eq!(status, 200, "{split}");
+    let names: Vec<&String> = split["files"].as_object().unwrap().keys().collect();
+    assert_eq!(names, ["README.md", "app.js", "app.json", "app.ts", "index.html", "main.py", "requirements.txt", "schema.sql", "style.css", "tsconfig.json"]);
+    assert!(!split["files"]["index.html"].as_str().unwrap().contains("</script><b>"));
+    assert_eq!(split["files"]["schema.sql"], "CREATE TABLE app1 (id BIGINT PRIMARY KEY, f0 TEXT)\n");
+    let (_, single) = ask(json!(["html"]), "single", json!(["ko"])).await;
+    let files = single["files"].as_object().unwrap();
+    assert_eq!(files.keys().collect::<Vec<_>>(), ["README.md", "index.html"]);
+    assert!(files["index.html"].as_str().unwrap().contains("app.Records/"));
+    assert_eq!(ask(json!([]), "single", json!(["ja"])).await.0, 400);
+    assert_eq!(ask(json!(["html"]), "single", json!(["xx"])).await.0, 400);
+    call(&app, "Sheets/Create", json!({ "name": "s" })).await;
+    let (status, sheet) = call(&app, "Code/Generate", json!({ "sheet": 1, "targets": ["html"], "layout": "single", "languages": ["ja"] })).await;
+    assert_eq!(status, 200);
+    assert!(sheet["files"]["index.html"].as_str().unwrap().contains("function display"));
+}
