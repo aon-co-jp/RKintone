@@ -107,5 +107,34 @@ $("add").onsubmit = (event) => {
   });
 };
 
+$("export").onclick = () => run(async () => {
+  const { csv } = await call("Records/Export", { app: current.app });
+  const link = element("a");
+  // 先頭の BOM は、表計算ソフトが UTF-8 と分かるようにするため
+  link.href = URL.createObjectURL(new Blob(["﻿", csv], { type: "text/csv" }));
+  link.download = "rkintone-app" + current.app + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
+$("import").onchange = (event) => {
+  const input = event.target;
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  run(async () => {
+    const app = current.app;
+    let csv;
+    try {
+      csv = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    } catch {
+      throw new Error("CSV は UTF-8 で保存してください / Save the CSV as UTF-8");
+    }
+    const { added } = await call("Records/Import", { app, csv });
+    await open(app);
+    $("message").textContent = added + " 件を登録しました / records added";
+  });
+};
+
 $("token").onchange = () => run(listApps);
 run(listApps);
