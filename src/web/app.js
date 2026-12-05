@@ -10,6 +10,8 @@ async function call(method, body) {
   return data;
 }
 
+const say = (text) => { $("message").textContent = text; };
+
 function element(tag, text) {
   const e = document.createElement(tag);
   if (text !== undefined) e.textContent = text;
@@ -43,6 +45,34 @@ async function listApps() {
   }));
 }
 
+// 一覧のマス。写真と動画は表紙を出す
+function cell(field, value) {
+  if (!value || (field.type !== "photo" && field.type !== "video")) return element("td", value);
+  const [site, video] = value.split(":");
+  const control = video ? { type: "link", provider: site, video } : { type: field.type, media: Number(value) };
+  const td = element("td");
+  td.append(thumbnail(control, field.label));
+  return td;
+}
+
+// 入力欄の値を集める。ファイルはここで送る
+async function collect() {
+  const values = {};
+  for (const input of $("inputs").querySelectorAll("input[name], select")) {
+    if (input.type !== "file") { values[input.name] = input.value; continue; }
+    const link = $("inputs").querySelector('input[data-link="' + CSS.escape(input.name) + '"]');
+    const url = link ? link.value.trim() : "";
+    if (input.files[0] && url) throw new Error("動画はファイルか URL のどちらか一方にしてください / Choose a file or a URL, not both");
+    if (url) {
+      const found = parseVideoUrl(url);
+      if (!found) throw new Error("対応していない URL です / Unsupported URL");
+      values[input.name] = found.provider + ":" + found.video;
+    } else if (input.files[0]) values[input.name] = String(await upload(input.files[0]));
+    else values[input.name] = "";
+  }
+  return values;
+}
+
 async function open(app) {
   current = await call("Apps/Get", { app });
   const { records } = await call("Records/List", { app });
@@ -59,7 +89,7 @@ async function open(app) {
       await call("Records/Delete", { app, id: r.id });
       await open(app);
     }));
-    row.append(element("td", r.id), ...current.fields.map((f) => element("td", r.values[f.code] || "")), last);
+    row.append(element("td", r.id), ...current.fields.map((f) => cell(f, r.values[f.code] || "")), last);
     return row;
   }));
   $("inputs").replaceChildren(...current.fields.map((f) => {
@@ -70,11 +100,20 @@ async function open(app) {
       input.append(element("option", ""), ...f.options.map((o) => element("option", o)));
     } else {
       input = element("input");
-      input.type = f.type === "date" ? "date" : "text";
+      input.type = f.type === "date" ? "date" : f.type === "photo" || f.type === "video" ? "file" : "text";
+      if (input.type === "file") input.accept = f.type === "photo" ? "image/png,image/jpeg,image/gif,image/webp" : "video/mp4,video/webm";
     }
     input.name = f.code;
-    input.required = f.required;
+    input.required = f.required && f.type !== "video";
+    input.dataset.type = f.type;
     p.append(input);
+    if (f.type === "video") {
+      const url = element("input");
+      url.dataset.link = f.code;
+      url.placeholder = "または動画の URL / or a video URL";
+      url.size = 40;
+      p.append(" ", url);
+    }
     return p;
   }));
 }
@@ -99,13 +138,19 @@ $("create").onsubmit = (event) => {
 
 $("add").onsubmit = (event) => {
   event.preventDefault();
-  const values = {};
-  for (const input of $("inputs").querySelectorAll("input, select")) values[input.name] = input.value;
+  const app = current.app;
   run(async () => {
-    await call("Records/Add", { app: current.app, values });
-    await open(current.app);
+    const values = await collect();
+    await call("Records/Add", { app, values });
+    await open(app);
   });
 };
+
+$("prunemedia").onclick = () => run(async () => {
+  if (!confirm("どのレコード・表・テンプレートからも使われていない写真・動画を削除します。戻せません。 / Remove unused files? This cannot be undone.")) return;
+  const { removed } = await call("Media/Prune", {});
+  say(removed + " 件を削除しました / removed");
+});
 
 $("export").onclick = () => run(async () => {
   const { csv } = await call("Records/Export", { app: current.app });

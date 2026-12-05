@@ -89,3 +89,23 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone のアプリのレコードの写真・動画欄、結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: photo/video fields in RKintone app records, merged cells, conditional formatting, date formats, charts, per-user permissions; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
+
+## 2026-12-06 RKintone のアプリ: 写真・動画の項目 / RKintone apps: photo and video fields
+
+**日本語**
+- アプリの項目の型に `photo`(写真)と `video`(動画)を追加しました。レコード追加でファイルを選んで送れます。動画はファイルの代わりに YouTube・Vimeo・ニコニコの URL も入れられます。一覧の表紙を押すと表示・再生します。
+- 「未使用の写真・動画を削除」は、レコード・表・テンプレートのどこからも使われていないものだけを消します。
+- 不具合の修正: 別の環境へ JSON を読み込むと、同じ番号の別の写真を指すことがありました。同じ写真(番号・名前・種類・大きさが一致)がある場合だけ参照を残し、それ以外は「見つかりません」にします。
+- 実測: `cargo test` 10件と node の試験が成功。ブラウザで、項目の作成、写真の送信と表示、YouTube の URL の表紙、知らない URL の拒否、CSP 違反なし、表の画面が引き続き動くことを確認。
+- 未対応・未確認: レコードの編集画面、出力した Python・TypeScript アプリでの写真と動画(番号の文字として扱います)。アプリ画面の動画ファイル送信は表と同じ処理で、アプリ画面では未実行です。
+
+**English**
+- App fields gain the types `photo` and `video`. Adding a record uploads the chosen file; a video may instead be a YouTube, Vimeo or Niconico URL. Clicking the picture in the list shows or plays it.
+- "Remove unused media" deletes only files not referenced by any record, sheet or template.
+- Fixed: importing JSON into another instance could point at a different photo with the same number. References are now kept only when the same file (number, name, type, size) exists; otherwise they show as not found.
+- Verified: `cargo test` (10) and node tests pass; in a browser: creating the fields, uploading and showing a photo, the YouTube thumbnail, rejecting an unknown URL, no CSP violations, and the sheet page still working.
+- Not supported / unverified: a record edit screen, and media in generated Python/TypeScript apps (treated as id text). Video file upload from the app page uses the same code as sheets but was not run there.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone のレコードの編集画面、結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: a record edit screen in RKintone, merged cells, conditional formatting, date formats, charts, per-user permissions; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.

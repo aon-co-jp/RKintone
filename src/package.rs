@@ -1,7 +1,8 @@
 //! アプリ・レコード・表・テンプレートをまとめて書き出し・読み込みする。
 //! Export and import of apps, records, sheets and templates as one JSON package.
+use crate::media::Media;
 use crate::sheet::{Cell, Layout};
-use crate::store::{invalid, Data, Error, Field, Values};
+use crate::store::{invalid, Data, Error, Field, FieldType, Values};
 use crate::template::Cells;
 use serde::{Deserialize, Serialize};
 
@@ -38,13 +39,16 @@ pub struct Package {
     pub sheets: Vec<SheetPackage>,
     #[serde(default)]
     pub templates: Vec<SheetPackage>,
+    /// 使っている写真・動画の説明(中身は含まない)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<Media>,
 }
 
 impl Data {
     /// `app` か `sheet` を指定するとその1つ。どちらも無ければ全部。
     pub fn export(&self, app: Option<u64>, sheet: Option<u64>) -> Result<Package, Error> {
         let all = app.is_none() && sheet.is_none();
-        let mut package = Package { format: FORMAT.into(), apps: Vec::new(), sheets: Vec::new(), templates: Vec::new() };
+        let mut package = Package { format: FORMAT.into(), apps: Vec::new(), sheets: Vec::new(), templates: Vec::new(), media: Vec::new() };
         let apps = match app {
             Some(id) => vec![self.app(id)?],
             None if all => self.apps.values().collect(),
@@ -65,14 +69,38 @@ impl Data {
         if all {
             package.templates = self.templates.values().map(|t| SheetPackage { name: t.name.clone(), color: None, cells: t.cells.clone(), layout: Layout::default() }).collect();
         }
+        let mut used = std::collections::BTreeSet::new();
+        for s in package.sheets.iter().chain(&package.templates) {
+            used.extend(s.cells.values().filter_map(|c| c.control.as_ref()).flat_map(|c| c.media()));
+        }
+        for a in &package.apps {
+            used.extend(a.records.iter().flat_map(|values| Data::record_media(&a.fields, values)));
+        }
+        package.media = used.iter().filter_map(|id| self.media.get(id).cloned()).collect();
         Ok(package)
     }
 
     /// すべて新しい番号で追加する(既にあるものは書き換えない)。1つでも誤りがあれば何も変えない
     /// (呼び出し側の `Store::write` が写しを捨てる)。
-    pub fn import(&mut self, package: Package) -> Result<(usize, usize, usize), Error> {
+    pub fn import(&mut self, mut package: Package) -> Result<(usize, usize, usize), Error> {
         if package.format != FORMAT {
             return Err(invalid("not an RKintone package"));
+        }
+        // 同じ番号でも別の写真・動画を指さないように、ここにある同じものだけ参照を残す
+        let same: std::collections::BTreeSet<u64> = package.media.iter().filter(|m| self.media.get(&m.id) == Some(*m)).map(|m| m.id).collect();
+        let keep = |id: u64| same.contains(&id);
+        for s in package.sheets.iter_mut().chain(&mut package.templates) {
+            s.cells.values_mut().filter_map(|c| c.control.as_mut()).for_each(|c| c.keep_media(&keep));
+        }
+        for a in &mut package.apps {
+            for values in &mut a.records {
+                let gone: Vec<String> = Data::record_media(&a.fields, values).filter(|id| !keep(*id)).map(|id| id.to_string()).collect();
+                for f in a.fields.iter().filter(|f| matches!(f.kind, FieldType::Photo | FieldType::Video)) {
+                    if let Some(v) = values.get_mut(&f.code).filter(|v| gone.contains(v)) {
+                        *v = "0".into();
+                    }
+                }
+            }
         }
         let counts = (package.apps.len(), package.sheets.len(), package.templates.len());
         for a in package.apps {
