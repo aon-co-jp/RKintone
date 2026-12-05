@@ -110,13 +110,13 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - 部品: チェックボックス、ラジオボタン、スライダー、ボタン(指定のマスに数を足す)、1行目を見出しにしたフォーム入力。
 - 計算式: `+ - * / ^ &`、比較(`= <> < <= > >=`)、かっこ、文字列、`$` つきの参照、`SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`。
 - 行と列の挿入・削除(式の参照を直す。表の外へはみ出す場合は行わない)、選んだ行の昇順・降順の並べ替え、下へコピー(`Ctrl+D`)。
-- 列幅・行高の指定、選んだマスの上の行(10まで)と左の列(5まで)の固定、表示形式(整数・小数2桁・桁区切り・円・%)。保存する値は変えません。列幅と表示形式は Excel の書き出しには含まれず、出力した HTML には固定が含まれません。
+- 列幅・行高の指定、選んだマスの上の行(10まで)と左の列(5まで)の固定、表示形式(整数・小数2桁・桁区切り・円・%)。保存する値は変えません。出力した HTML には固定が含まれません。
 - 下の見出し: 追加、切り替え、名前変更、複製、削除、色、並べ替え。
 - 印刷設定: 範囲、用紙、向き、余白、拡大縮小、幅合わせ、線・行列番号、白黒、左右中央、繰り返し見出し行、改ページ、ヘッダー・フッター、画面で確認。
 
 **まだ無いもの**: 結合、列幅のドラッグ変更、フィルター、条件付き書式、日付などの表示形式、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
 
-**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; Excel export omits widths and formats, HTML export omits freezing); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
+**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; HTML export omits freezing); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
 
 **Not yet**: merged cells, drag-to-resize, filter, conditional formatting, date and other number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
 
@@ -125,15 +125,15 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **日本語**
 - 業務テンプレート24種(日報、営業日報、週報、見積書、発注書、納品書、請求書、領収書、売掛金、買掛金、経費、現金出納、売上、予算実績、在庫、顧客、案件、タスク、勤怠、休暇申請、シフト、議事録、問い合わせ、自動見積もり)。表をテンプレートとして登録・利用・削除できる。
 - 初回起動時に「自動見積もり(サンプル)」を登録する(消すと戻らない)。
-- 読み込み: `.xlsx` `.xlsm` `.xltx` `.xltm`(値・式・基本の書式と罫線)、`.csv` `.tsv` `.txt`(UTF-8 と Shift_JIS)、RKintone の `.json`。A〜Z列・200行まで。マクロは読み込まない。古い `.xls` は非対応。テーマ色、結合、列幅、画像、グラフは読み込まない。
-- 書き出し: Excel(値と式のみ)、CSV、この表(書式つき JSON)、全部(アプリ・レコード・表・テンプレート)。アプリ画面からもアプリ単位で書き出せる。読み込みは追加のみで、1つでも誤りがあれば何も変えない(約4MBまで)。
-- 未確認: 本物の Excel で書き出しファイルを開くこと、本物の Excel が作ったファイルの読み込み(手元では試験用に作った .xlsx で確認)。
+- 読み込み: `.xlsx` `.xlsm` `.xltx` `.xltm`(値・式・基本の書式と罫線・列幅・行高・固定・数の表示形式)、`.csv` `.tsv` `.txt`(UTF-8 と Shift_JIS)、RKintone の `.json`。A〜Z列・200行まで。マクロは読み込まない。古い `.xls` は非対応。テーマ色、日付の表示形式(数のまま表示)、結合、画像、グラフは読み込まない。
+- 書き出し: Excel(値・式・書式・罫線・列幅・行高・固定・表示形式。フォーム部品は値だけ)、CSV、この表(書式つき JSON)、全部(アプリ・レコード・表・テンプレート)。アプリ画面からもアプリ単位で書き出せる。読み込みは追加のみで、1つでも誤りがあれば何も変えない(約4MBまで)。
+- 確認: この書き出し処理で作った試験ファイルを、手元の本物の Excel で開き、値・式・書式・罫線・列幅・行高・固定を確認。Excel で作ったファイルは、列幅・行高・固定・表示形式の読み取り処理をその XML で確認(ファイル全体の取り込み操作は未確認)。
 
 **English**
 - 24 built-in business templates; any sheet can be saved, reused and deleted as a template. A sample auto-quotation sheet is registered on first start.
-- Import: `.xlsx` `.xlsm` `.xltx` `.xltm` (values, formulas, basic styles and borders), `.csv` `.tsv` `.txt` (UTF-8 and Shift_JIS) and RKintone `.json`; columns A-Z, 200 rows. No macros, no old `.xls`; theme colors, merges, column widths, images and charts are not read.
-- Export: Excel (values and formulas only), CSV, one sheet with styles (JSON), or everything. Imports only add, and are all-or-nothing (about 4 MB).
-- Not verified: opening exported files in real Excel, and importing files produced by real Excel (tested with hand-built .xlsx files).
+- Import: `.xlsx` `.xlsm` `.xltx` `.xltm` (values, formulas, basic styles and borders, column widths, row heights, frozen panes, number formats), `.csv` `.tsv` `.txt` (UTF-8 and Shift_JIS) and RKintone `.json`; columns A-Z, 200 rows. No macros, no old `.xls`; theme colors, date formats (shown as numbers), merges, images and charts are not read.
+- Export: Excel (values, formulas, styles, borders, widths, heights, freezing, number formats; form controls become values), CSV, one sheet with styles (JSON), or everything. Imports only add, and are all-or-nothing (about 4 MB).
+- Verified: a test file produced by this writer opens in real Excel with the expected values, formulas, styles, borders, sizes and freezing. For an Excel-made file, the size, freeze and number-format readers were checked on its XML (a full import of that file was not run).
 
 ## コード出力 / Code output
 
