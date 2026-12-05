@@ -56,6 +56,30 @@ pub struct Layout {
     /// 結合したマス(例 `A1:C2`)。重ならない。
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub merges: Vec<String>,
+    /// 条件付き書式。後ろのものほど優先する。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<Rule>,
+}
+
+/// 条件に合うマスの見た目を変える。条件は絞り込みと同じ書き方(含む文字、`>100` `=済` `<>0`)。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub range: String,
+    pub when: String,
+    #[serde(default)]
+    pub fill: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub bold: bool,
+}
+
+impl Rule {
+    fn valid(&self) -> bool {
+        let range = self.range.split_once(':').is_some_and(|(a, b)| a == b && is_address(a)) || area(&self.range).is_some();
+        range && !self.when.is_empty() && self.when.len() <= 200 && [&self.fill, &self.color].iter().all(|c| c.is_empty() || is_color(c))
+    }
 }
 
 impl Layout {
@@ -73,6 +97,9 @@ impl Layout {
         }
         if !self.print.is_empty() && !self.print.split_once(':').is_some_and(|(a, b)| is_address(a) && is_address(b)) {
             return Err(invalid("print range must look like A1:E26"));
+        }
+        if self.rules.len() > 50 || !self.rules.iter().all(Rule::valid) {
+            return Err(invalid("at most 50 rules, each with a range like A1:B2, a condition and colors like #aabbcc"));
         }
         if self.merges.len() > 200 {
             return Err(invalid("at most 200 merged ranges"));

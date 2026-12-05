@@ -82,6 +82,11 @@ async fn merged_ranges_are_checked() {
     }
     let (_, got) = call(&app, "Sheets/Get", json!({ "sheet": made["sheet"] })).await;
     assert_eq!(got["layout"]["merges"], json!(["A1:C2", "D1:D3"]));
+    let rules = |rule: Value| call(&app, "Sheets/Layout", json!({ "sheet": made["sheet"], "layout": { "rules": [rule] } }));
+    assert_eq!(rules(json!({ "range": "B2:B2", "when": ">0", "fill": "#ff0000" })).await.0, 200);
+    for bad in [json!({ "range": "B2", "when": ">0" }), json!({ "range": "A1:B2", "when": "" }), json!({ "range": "A1:B2", "when": "x", "fill": "red" })] {
+        assert_eq!(rules(bad.clone()).await.0, 400, "{bad}");
+    }
 }
 
 #[tokio::test]
