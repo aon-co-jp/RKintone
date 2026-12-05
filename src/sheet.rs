@@ -111,6 +111,52 @@ pub enum Control {
     Slider { min: f64, max: f64, step: f64 },
     /// 押すと `target` のマスに `amount` を足す。任意のプログラムは実行しない。
     Button { label: String, target: String, amount: f64 },
+    /// アップロードした写真
+    Photo { media: u64 },
+    /// アップロードした動画。`poster` は表に出す写真
+    Video {
+        media: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        poster: Option<u64>,
+    },
+    /// 動画サイトの動画。URL そのものは保存せず、サイトと番号だけを持つ
+    Link {
+        provider: Provider,
+        video: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        poster: Option<u64>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    Youtube,
+    Vimeo,
+    Niconico,
+}
+
+impl Provider {
+    fn accepts(self, id: &str) -> bool {
+        let digits = |s: &str| !s.is_empty() && s.len() <= 12 && s.bytes().all(|b| b.is_ascii_digit());
+        match self {
+            Provider::Youtube => id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
+            Provider::Vimeo => digits(id),
+            Provider::Niconico => ["sm", "so", "nm"].iter().any(|p| id.strip_prefix(p).is_some_and(digits)),
+        }
+    }
+}
+
+impl Control {
+    /// この部品が使うアップロード済みの番号。
+    pub fn media(&self) -> Vec<u64> {
+        match self {
+            Control::Photo { media } => vec![*media],
+            Control::Video { media, poster } => std::iter::once(*media).chain(*poster).collect(),
+            Control::Link { poster, .. } => poster.iter().copied().collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +228,9 @@ fn check_cell(address: &str, cell: &Cell) -> Result<(), Error> {
         Some(Control::Radio { group }) if !group.is_empty() && group.len() <= 64 => {}
         Some(Control::Slider { min, max, step }) if min.is_finite() && max.is_finite() && step.is_finite() && min < max && *step > 0.0 => {}
         Some(Control::Button { label, target, amount }) if label.len() <= 64 && is_address(target) && amount.is_finite() => {}
+        // 番号の先が無い場合は、画面で「見つからない」と出す(別の環境への読み込みのため)
+        Some(Control::Photo { .. } | Control::Video { .. }) => {}
+        Some(Control::Link { provider, video, .. }) if provider.accepts(video) => {}
         Some(_) => return bad("control"),
     }
     Ok(())

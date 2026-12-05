@@ -289,6 +289,7 @@ function decorate(td, s, value) {
 }
 function widget(a, data, value) {
   const control = data.control;
+  if (isMedia(control)) return mediaThumb(a, control);
   if (control.type === "button") {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = control.label;
@@ -554,6 +555,7 @@ function buildPrint(s) {
       const kind = data && data.control && data.control.type;
       if (kind === "checkbox") td.textContent = value === "TRUE" ? "☑" : "☐";
       else if (kind === "radio") td.textContent = value === "TRUE" ? "◉" : "○";
+      else if (data && data.control && isMedia(data.control)) td.textContent = mediaLabel(data.control);
       else if (kind !== "button") td.textContent = formatValue(value, data && data.style && data.style.format);
     }
   };
@@ -708,4 +710,5 @@ $("addtab").onclick = () => run(async () => { await saving; const { sheet: id } 
 $("prevtab").onclick = () => step(-1);
 $("nexttab").onclick = () => step(1);
 $("token").onchange = () => run(() => list());
-run(() => list());
+// 後ろのスクリプト(media.js など)が読み込まれてから描く
+document.addEventListener("DOMContentLoaded", () => run(() => list()));

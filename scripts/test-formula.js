@@ -38,4 +38,16 @@ assert.deepStrictEqual([...filteredRows(0, { 0: "apple", 1: ">60" })], [2, 3]);
 assert.deepStrictEqual([...filteredRows(0, { 0: "<>banana" })], [2]);
 assert.deepStrictEqual([...filteredRows(0, {})], []);
 `, context);
+const video = {};
+vm.createContext(video);
+vm.runInContext(fs.readFileSync(__dirname + "/../src/web/video.js", "utf8") + "\nthis.parse = parseVideoUrl;", video);
+const found = (url) => { const v = video.parse(url); return v && v.provider + ":" + v.video; };
+video.URL = URL;
+for (const [url, expected] of [
+  ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1", "youtube:dQw4w9WgXcQ"], ["https://youtu.be/dQw4w9WgXcQ", "youtube:dQw4w9WgXcQ"],
+  ["https://m.youtube.com/shorts/dQw4w9WgXcQ", "youtube:dQw4w9WgXcQ"], ["https://vimeo.com/76979871", "vimeo:76979871"],
+  ["https://www.nicovideo.jp/watch/sm9", "niconico:sm9"], ["https://nico.ms/sm9", "niconico:sm9"],
+  ["https://evil.example/watch?v=dQw4w9WgXcQ", null], ["javascript:alert(1)", null], ["https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", null],
+  ["https://www.youtube.com/watch?v=short", null], ["text", null],
+]) assert.strictEqual(found(url), expected, url);
 console.log("formula tests passed");
