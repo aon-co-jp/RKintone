@@ -14,6 +14,15 @@
   <button type="button" id="printsetup" title="Ctrl+P">印刷設定 / Print</button>
 </div>
 <div class="bar">
+  テンプレート <select id="template"></select><button type="button" id="usetemplate">表を作る / Use</button>
+  <button type="button" id="savetemplate">この表を登録 / Save as template</button><button type="button" id="deletetemplate">登録を削除</button>
+</div>
+<div class="bar">
+  読み込み / Import(.xlsx .xltx .csv .tsv .json) <input type="file" id="importfile" accept=".xlsx,.xlsm,.xltx,.xltm,.csv,.tsv,.txt,.json">
+  | 書き出し / Export: <button type="button" id="exportxlsx">Excel</button><button type="button" id="exportcsv">CSV</button>
+  <button type="button" id="exportsheet">この表(書式つき)</button><button type="button" id="exportall">全部(アプリ・表・テンプレート)</button>
+</div>
+<div class="bar">
   <button type="button" id="undo" title="Ctrl+Z">元に戻す / Undo</button>
   <button type="button" id="redo" title="Ctrl+Y">やり直し / Redo</button>
   <select id="font" title="フォント / Font"></select>
@@ -89,5 +98,6 @@
 </form></dialog>
 <div id="printarea"></div>
 <script src="/sheet.js"></script>
+<script src="/io.js"></script>
 </body>
 </html>

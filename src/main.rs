@@ -12,7 +12,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if read_token.is_some() && token.is_none() {
         return Err("RKINTONE_READ_TOKEN needs RKINTONE_TOKEN".into());
     }
-    let app = router(Config { store: Store::open(data.into())?, token, read_token });
+    let store = Store::open(data.into())?;
+    // 初回だけ、自動見積もりのサンプルを登録する
+    store.write(|d| d.seed()).map_err(|e| e.message)?;
+    let app = router(Config { store, token, read_token });
     // 手元だけで待ち受ける。外へ出すときは、前に TLS を持つサーバーを置き、RKINTONE_TOKEN を設定する。
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     println!("RKintone: http://127.0.0.1:{port}/");

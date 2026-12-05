@@ -65,6 +65,7 @@ function evaluate(text, seen) {
     const total = values.reduce((x, y) => x + y, 0);
     if (f === "SUM") return total;
     if (f === "COUNT") return values.length;
+    if (f === "INT") { if (values.length !== 1) throw new Error("#VALUE!"); return Math.floor(Number(values[0].toPrecision(12))); }
     if (!values.length) { if (f === "AVERAGE") throw new Error("#DIV/0!"); return 0; }
     if (f === "AVERAGE") return total / values.length;
     return f === "MIN" ? Math.min(...values) : Math.max(...values);
@@ -76,7 +77,7 @@ function evaluate(text, seen) {
     if (t === "(") { const v = sum(); take(")"); return v; }
     if (/^\d/.test(t || "")) return Number(t);
     if (isRef(t)) return number(t);
-    if (["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(t)) return call_(t);
+    if (["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "INT"].includes(t)) return call_(t);
     throw new Error("#NAME?");
   }
   function product() {
@@ -98,6 +99,8 @@ function evaluate(text, seen) {
 }
 function display(a, seen = new Set()) {
   const value = (sheet && get(a) && get(a).value) || "";
+  // 先頭の ' は「式ではなく文字」の印
+  if (value.startsWith("'")) return value.slice(1);
   if (!value.startsWith("=")) return value;
   if (seen.has(a) || seen.size > 200) return "#CIRC!";
   seen.add(a);

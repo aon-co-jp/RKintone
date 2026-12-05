@@ -59,6 +59,13 @@ pub struct Data {
     pub sheets: BTreeMap<u64, crate::sheet::Sheet>,
     #[serde(default)]
     pub last_sheet: u64,
+    #[serde(default)]
+    pub templates: BTreeMap<u64, crate::template::Template>,
+    #[serde(default)]
+    pub last_template: u64,
+    /// サンプルを登録済みか(消しても戻さないため)
+    #[serde(default)]
+    pub seeded: bool,
 }
 
 /// Connect のエラーコードと説明。

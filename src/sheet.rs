@@ -142,7 +142,7 @@ fn check_cell(address: &str, cell: &Cell) -> Result<(), Error> {
     Ok(())
 }
 
-fn check_name(name: &str) -> Result<(), Error> {
+pub(crate) fn check_name(name: &str) -> Result<(), Error> {
     if name.trim().is_empty() || name.len() > 256 {
         return Err(invalid("sheet name must be 1 to 256 bytes"));
     }
@@ -163,7 +163,7 @@ impl Data {
         self.add_sheet(name, BTreeMap::new(), None)
     }
 
-    fn add_sheet(&mut self, name: String, cells: BTreeMap<String, Cell>, color: Option<String>) -> Result<u64, Error> {
+    pub(crate) fn add_sheet(&mut self, name: String, cells: BTreeMap<String, Cell>, color: Option<String>) -> Result<u64, Error> {
         if self.sheets.len() >= 200 {
             return Err(invalid("too many sheets"));
         }

@@ -136,5 +136,26 @@ $("import").onchange = (event) => {
   });
 };
 
+async function exportPackage(only) {
+  const { package: data } = await call("Data/Export", only);
+  const link = element("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  link.download = "rkintone-" + new Date().toISOString().slice(0, 10) + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+$("exportall").onclick = () => run(() => exportPackage({}));
+$("exportapp").onclick = () => run(() => { if (!current) throw new Error("先にアプリを開いてください / Open an app first"); return exportPackage({ app: current.app }); });
+$("importall").onchange = (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  run(async () => {
+    const added = await call("Data/Import", { package: JSON.parse(await file.text()) });
+    await listApps();
+    $("message").textContent = "読み込みました / Imported: アプリ " + added.apps + "、表 " + added.sheets + "、テンプレート " + added.templates;
+  });
+};
+
 $("token").onchange = () => run(listApps);
 run(listApps);

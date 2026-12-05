@@ -117,3 +117,18 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * /`, references, `SUM AVERAGE MIN MAX COUNT`; bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
 
 **Not yet**: merged cells, column width and row height, inserting or deleting rows and columns, freeze panes, sort and filter, conditional formatting, number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, `.xlsx` import/export, live collaboration, columns beyond Z. This is not equivalent to Excel.
+
+## テンプレート・読み込み・書き出し / Templates, import and export
+
+**日本語**
+- 業務テンプレート24種(日報、営業日報、週報、見積書、発注書、納品書、請求書、領収書、売掛金、買掛金、経費、現金出納、売上、予算実績、在庫、顧客、案件、タスク、勤怠、休暇申請、シフト、議事録、問い合わせ、自動見積もり)。表をテンプレートとして登録・利用・削除できる。
+- 初回起動時に「自動見積もり(サンプル)」を登録する(消すと戻らない)。
+- 読み込み: `.xlsx` `.xlsm` `.xltx` `.xltm`(値・式・基本の書式と罫線)、`.csv` `.tsv` `.txt`(UTF-8 と Shift_JIS)、RKintone の `.json`。A〜Z列・200行まで。マクロは読み込まない。古い `.xls` は非対応。テーマ色、結合、列幅、画像、グラフは読み込まない。
+- 書き出し: Excel(値と式のみ)、CSV、この表(書式つき JSON)、全部(アプリ・レコード・表・テンプレート)。アプリ画面からもアプリ単位で書き出せる。読み込みは追加のみで、1つでも誤りがあれば何も変えない(約4MBまで)。
+- 未確認: 本物の Excel で書き出しファイルを開くこと、本物の Excel が作ったファイルの読み込み(手元では試験用に作った .xlsx で確認)。
+
+**English**
+- 24 built-in business templates; any sheet can be saved, reused and deleted as a template. A sample auto-quotation sheet is registered on first start.
+- Import: `.xlsx` `.xlsm` `.xltx` `.xltm` (values, formulas, basic styles and borders), `.csv` `.tsv` `.txt` (UTF-8 and Shift_JIS) and RKintone `.json`; columns A-Z, 200 rows. No macros, no old `.xls`; theme colors, merges, column widths, images and charts are not read.
+- Export: Excel (values and formulas only), CSV, one sheet with styles (JSON), or everything. Imports only add, and are all-or-nothing (about 4 MB).
+- Not verified: opening exported files in real Excel, and importing files produced by real Excel (tested with hand-built .xlsx files).
