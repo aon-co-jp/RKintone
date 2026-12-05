@@ -1,6 +1,6 @@
 //! アプリや表を、単体で動くコードとして書き出す。
 //! Generates standalone code (HTML5, CSS3, TypeScript, Bootstrap, Python/FastAPI, aruaru-db) from apps and sheets.
-use crate::store::{invalid, Data, Error};
+use crate::store::{invalid, Data, Error, FieldType};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -103,6 +103,9 @@ impl Data {
         let app = self.app(request.app.unwrap_or_default())?;
         let table = format!("app{}", app.id);
         let config = json!({ "name": app.name, "fields": app.fields, "languages": request.languages, "table": table });
+        if app.fields.iter().any(|f| matches!(f.kind, FieldType::Photo | FieldType::Video)) {
+            readme.push_str("写真・動画の項目は、出力したアプリでは URL を入れる文字の欄です(アップロードはありません)。\nPhoto and video fields become URL text fields in the generated app (no uploads).\n\n");
+        }
         if has(Target::Html) || has(Target::Python) {
             page(APP_HTML, &mut files, request.layout, &config, STYLE_CSS, APP_JS, "style.css", "app.js");
         }
