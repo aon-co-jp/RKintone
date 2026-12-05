@@ -2,7 +2,7 @@
 // ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
-  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", faq: "よくある質問 / FAQ", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
   records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
 function newBlock(kind) {
@@ -17,6 +17,7 @@ function newBlock(kind) {
   if (kind === "cards") b.items = [1, 2, 3].map((n) => ({ title: "特長 " + n, text: "説明を書きます。", media: 0, link: "" }));
   if (kind === "contact") Object.assign(b, { title: "お問い合わせ", text: "お気軽にご連絡ください。", label: "メールを送る", link: "mailto:info@example.com" });
   if (kind === "spacer") b.size = 40;
+  if (kind === "split") Object.assign(b, { title: "私たちについて", text: "写真の横に説明を書きます。", align: "left" });
   if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
   return b;
 }
@@ -84,7 +85,7 @@ function table(h, rows) {
 }
 function renderBlock(h, b) {
   const style = {};
-  if (b.align) style.textAlign = b.align;
+  if (b.align && b.kind !== "split") style.textAlign = b.align;
   if (b.color) style.color = b.color;
   if (b.background) style.backgroundColor = b.background;
   const box = make(h, "section", undefined, style, "b b-" + b.kind);
@@ -117,6 +118,14 @@ function renderBlock(h, b) {
       grid.append(card);
     }
     box.append(grid);
+  } else if (b.kind === "split") {
+    // そろえが右なら、写真を右に置く
+    const row = make(h, "div", undefined, null, b.align === "right" ? "split reverse" : "split"), side = make(h, "div"), words = make(h, "div");
+    side.append(b.media ? image(h, b.media, b.title, 100) : make(h, "p", "(右の欄で写真を選びます / Choose a photo)", null, "hint"));
+    words.append(text("h2", "title"), text("p", "text", "pre"));
+    if (b.label) words.append(button());
+    row.append(side, words);
+    box.append(row);
   } else if (b.kind === "faq") {
     if (b.title) box.append(text("h2", "title"));
     for (const item of b.items) {
@@ -152,7 +161,10 @@ function renderBlock(h, b) {
 }
 function renderHeader(h, name, content, current) {
   const header = make(h, "header"), nav = make(h, "nav");
-  header.append(make(h, "strong", name), nav);
+  // 狭い画面では「メニュー」を押すと開く(スクリプトは使わない)
+  const toggle = make(h, "input", undefined, null, "toggle"), label = make(h, "label", "☰ メニュー", null, "menu");
+  toggle.type = "checkbox"; toggle.id = "menu-toggle"; label.htmlFor = "menu-toggle";
+  header.append(make(h, "strong", name), toggle, label, nav);
   content.pages.forEach((p, i) => { const a = anchor(h, p.title, "page:" + p.slug, i === current ? "here" : ""); nav.append(a); });
   return header;
 }
@@ -161,7 +173,7 @@ function renderHeader(h, name, content, current) {
 function siteStyle(theme, root) {
   const r = (s) => s.split(",").map((x) => root + " " + x.trim()).join(",");
   return [
-    root + "{background:" + theme.background + ";color:" + theme.text + ";font-family:" + theme.font + ";line-height:1.7;margin:0}",
+    root + "{container-type:inline-size;background:" + theme.background + ";color:" + theme.text + ";font-family:" + theme.font + ";line-height:1.7;margin:0}",
     r("header") + "{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding:12px 20px;background:" + theme.accent + ";color:#fff}",
     r("nav") + "{display:flex;flex-wrap:wrap;gap:4px 16px}",
     r("nav a") + "{color:#fff;text-decoration:none}", r("nav a.here") + "{border-bottom:2px solid #fff}",
@@ -173,6 +185,9 @@ function siteStyle(theme, root) {
     r(".grid") + "{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}",
     r(".card") + "{border:1px solid #ccc;border-radius:8px;padding:12px;background:#fff;color:#222}",
     r(".scroll") + "{overflow-x:auto}", r("table") + "{border-collapse:collapse;width:100%;text-align:left}", r("th,td") + "{border:1px solid #bbb;padding:6px 10px}", r("th") + "{background:#f0f0f0;color:#222}",
+    r(".split") + "{display:flex;flex-wrap:wrap;gap:20px;align-items:center}", r(".split.reverse") + "{flex-direction:row-reverse}", r(".split > div") + "{flex:1 1 260px;min-width:0}",
+    r(".toggle") + "{position:absolute;opacity:0;width:1px;height:1px}", r(".menu") + "{display:none;margin-left:auto;cursor:pointer;border:1px solid #fff;border-radius:6px;padding:2px 10px}", r(".toggle:focus-visible + .menu") + "{outline:2px solid #fff}",
+    "@container (max-width:600px){" + r(".menu") + "{display:block}" + r("header nav") + "{display:none;flex-basis:100%;flex-direction:column}" + r(".toggle:checked ~ nav") + "{display:flex}}",
     r(".faq") + "{border-bottom:1px solid #ccc;padding:8px 0}", r(".question") + "{font-weight:bold;cursor:pointer}",
     r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
   ].join("\n");
@@ -222,5 +237,12 @@ async function siteFiles(name, content, media, records) {
   const own = [...rules].map(([text, cls]) => ".site ." + cls + "{" + text + "}");
   files.push(["style.css", "body{margin:0}\n" + siteStyle(content.theme, ".site").replace(/^\.site\{/, "body.site{") + "\n" + own.join("\n") + "\n"]);
   for (const a of assets.values()) files.push(["media/" + a.name, a.bytes]);
+  files.push(["PUBLISH.txt", [
+    "公開の手順 / How to publish", "",
+    "1. この ZIP を展開します。 / Unzip this file.",
+    "2. PUBLISH.txt 以外の中身(index.html・style.css・media など)を、Web サーバーの公開フォルダーへ、フォルダーの形のまま置きます(FTP・SFTP・サーバー会社のファイル管理画面など)。 / Upload everything except PUBLISH.txt to your web root, keeping folders.",
+    "3. ブラウザでそのアドレスを開いて確認します。 / Open the address and check.",
+    "直すときは、ビルダーで直してもう一度書き出し、同じ場所へ上書きします。 / To update, export again and overwrite.", "",
+  ].join("\r\n")]);
   return files;
 }

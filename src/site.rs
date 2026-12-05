@@ -21,6 +21,8 @@ pub enum Kind {
     List,
     Table,
     Cards,
+    /// 写真と文章の2列(狭い画面では縦に並ぶ)
+    Split,
     /// よくある質問(押すと答えが開く)
     Faq,
     Video,
