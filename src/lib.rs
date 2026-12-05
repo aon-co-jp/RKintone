@@ -1,6 +1,7 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
 pub mod csv;
+pub mod sheet;
 pub mod store;
 
 use axum::body::Bytes;
@@ -63,6 +64,48 @@ struct UpdateRecord {
     id: u64,
     revision: u64,
     values: Values,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateSheet {
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameSheet {
+    sheet: u64,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColorSheet {
+    sheet: u64,
+    #[serde(default)]
+    color: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MoveSheet {
+    sheet: u64,
+    to: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SheetId {
+    sheet: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateSheet {
+    sheet: u64,
+    revision: u64,
+    cells: std::collections::BTreeMap<String, Option<sheet::Cell>>,
 }
 
 #[derive(Deserialize)]
@@ -173,6 +216,42 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
             })
             .map(|()| json!({ "added": rows.len() }))
         }
+        "rkintone.Sheets/Create" => {
+            let q: CreateSheet = parse(body)?;
+            store.write(|d| d.create_sheet(q.name)).map(|id| json!({ "sheet": id }))
+        }
+        "rkintone.Sheets/List" => {
+            let Empty {} = parse(body)?;
+            store.read(|d| Ok(json!({ "sheets": d.tabs().iter().map(|s| json!({ "sheet": s.id, "name": s.name, "color": s.color })).collect::<Vec<_>>() })))
+        }
+        "rkintone.Sheets/Get" => {
+            let q: SheetId = parse(body)?;
+            store.read(|d| d.sheet(q.sheet).map(|s| json!({ "sheet": s.id, "name": s.name, "revision": s.revision, "cells": s.cells })))
+        }
+        "rkintone.Sheets/Update" => {
+            let q: UpdateSheet = parse(body)?;
+            store.write(|d| d.update_sheet(q.sheet, q.revision, q.cells)).map(|revision| json!({ "revision": revision }))
+        }
+        "rkintone.Sheets/Rename" => {
+            let q: NameSheet = parse(body)?;
+            store.write(|d| d.rename_sheet(q.sheet, q.name)).map(|()| json!({}))
+        }
+        "rkintone.Sheets/Copy" => {
+            let q: NameSheet = parse(body)?;
+            store.write(|d| d.copy_sheet(q.sheet, q.name)).map(|id| json!({ "sheet": id }))
+        }
+        "rkintone.Sheets/Color" => {
+            let q: ColorSheet = parse(body)?;
+            store.write(|d| d.color_sheet(q.sheet, q.color)).map(|()| json!({}))
+        }
+        "rkintone.Sheets/Move" => {
+            let q: MoveSheet = parse(body)?;
+            store.write(|d| d.move_sheet(q.sheet, q.to)).map(|()| json!({}))
+        }
+        "rkintone.Sheets/Delete" => {
+            let q: SheetId = parse(body)?;
+            store.write(|d| d.delete_sheet(q.sheet)).map(|()| json!({}))
+        }
         _ => Err(Error { code: "unimplemented", message: "unknown method".into() }),
     }
 }
@@ -200,7 +279,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 5] = ["rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 7] = ["rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {
@@ -250,6 +329,9 @@ pub fn router(config: Config) -> Router {
     Router::new()
         .route("/", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/index.html").into()) }))
         .route("/app.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/app.js").into()) }))
+        .route("/sheet", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/sheet.html").into()) }))
+        .route("/sheet.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/sheet.css").into()) }))
+        .route("/sheet.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sheet.js").into()) }))
         .route("/{service}/{method}", post(rpc))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .with_state(Arc::new(config))

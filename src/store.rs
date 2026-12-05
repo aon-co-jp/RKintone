@@ -55,6 +55,10 @@ pub struct App {
 pub struct Data {
     pub apps: BTreeMap<u64, App>,
     pub last_app: u64,
+    #[serde(default)]
+    pub sheets: BTreeMap<u64, crate::sheet::Sheet>,
+    #[serde(default)]
+    pub last_sheet: u64,
 }
 
 /// Connect のエラーコードと説明。

@@ -1,0 +1,246 @@
+//! 表(マス目)の保存。値・書式・罫線・フォーム部品を、セルごとに持つ。
+//! Spreadsheet storage: value, style, borders and form controls per cell.
+use crate::store::{invalid, Data, Error};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const ROWS: u32 = 200;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Line {
+    Thin,
+    Thick,
+    Double,
+    Dashed,
+    Dotted,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Border {
+    pub line: Line,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Style {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u8>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<Align>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<Border>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right: Option<Border>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<Border>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<Border>,
+}
+
+/// マスに置くフォーム部品。状態はマスの値に入る。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Control {
+    /// 値は `TRUE` か空
+    Checkbox,
+    /// 同じ `group` の中で1つだけ値が `TRUE`
+    Radio { group: String },
+    Slider { min: f64, max: f64, step: f64 },
+    /// 押すと `target` のマスに `amount` を足す。任意のプログラムは実行しない。
+    Button { label: String, target: String, amount: f64 },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Cell {
+    pub value: String,
+    pub style: Style,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control: Option<Control>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Sheet {
+    pub id: u64,
+    pub name: String,
+    pub revision: u64,
+    #[serde(default)]
+    pub cells: BTreeMap<String, Cell>,
+    /// 下の見出しの並び順
+    #[serde(default)]
+    pub order: u32,
+    /// 下の見出しの色
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// 画面で選べる書体(CSS に任意の文字列を入れさせない)。
+pub const FONTS: [&str; 8] = ["sans-serif", "serif", "monospace", "Meiryo", "Yu Gothic", "Yu Mincho", "Arial", "Times New Roman"];
+
+/// `A1` から `Z200` まで。
+fn is_address(s: &str) -> bool {
+    let mut chars = s.chars();
+    let Some(column) = chars.next() else { return false };
+    let row = chars.as_str();
+    column.is_ascii_uppercase()
+        && !row.starts_with('0')
+        && row.bytes().all(|b| b.is_ascii_digit())
+        && row.parse::<u32>().is_ok_and(|r| (1..=ROWS).contains(&r))
+}
+
+fn is_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+}
+
+fn check_cell(address: &str, cell: &Cell) -> Result<(), Error> {
+    let bad = |what: &str| Err(invalid(format!("cell {address}: invalid {what}")));
+    if !is_address(address) {
+        return bad("address");
+    }
+    if cell.value.len() > 4096 {
+        return bad("value (too long)");
+    }
+    let s = &cell.style;
+    if s.font.as_deref().is_some_and(|f| !FONTS.contains(&f)) {
+        return bad("font");
+    }
+    if s.size.is_some_and(|n| !(6..=72).contains(&n)) {
+        return bad("size");
+    }
+    let borders = [&s.top, &s.right, &s.bottom, &s.left];
+    let mut colors = borders.iter().filter_map(|b| b.as_ref().map(|b| &b.color)).chain(s.color.iter()).chain(s.fill.iter());
+    if !colors.all(|c| is_color(c)) {
+        return bad("color");
+    }
+    match &cell.control {
+        None | Some(Control::Checkbox) => {}
+        Some(Control::Radio { group }) if !group.is_empty() && group.len() <= 64 => {}
+        Some(Control::Slider { min, max, step }) if min.is_finite() && max.is_finite() && step.is_finite() && min < max && *step > 0.0 => {}
+        Some(Control::Button { label, target, amount }) if label.len() <= 64 && is_address(target) && amount.is_finite() => {}
+        Some(_) => return bad("control"),
+    }
+    Ok(())
+}
+
+fn check_name(name: &str) -> Result<(), Error> {
+    if name.trim().is_empty() || name.len() > 256 {
+        return Err(invalid("sheet name must be 1 to 256 bytes"));
+    }
+    Ok(())
+}
+
+fn missing() -> Error {
+    Error { code: "not_found", message: "sheet not found".into() }
+}
+
+impl Data {
+    pub fn sheet(&self, id: u64) -> Result<&Sheet, Error> {
+        self.sheets.get(&id).ok_or_else(missing)
+    }
+
+    pub fn create_sheet(&mut self, name: String) -> Result<u64, Error> {
+        check_name(&name)?;
+        self.add_sheet(name, BTreeMap::new(), None)
+    }
+
+    fn add_sheet(&mut self, name: String, cells: BTreeMap<String, Cell>, color: Option<String>) -> Result<u64, Error> {
+        if self.sheets.len() >= 200 {
+            return Err(invalid("too many sheets"));
+        }
+        self.last_sheet += 1;
+        let id = self.last_sheet;
+        let order = self.sheets.values().map(|s| s.order + 1).max().unwrap_or(0);
+        self.sheets.insert(id, Sheet { id, name, revision: 1, cells, order, color });
+        Ok(id)
+    }
+
+    /// 見出しの並び順の一覧。
+    pub fn tabs(&self) -> Vec<&Sheet> {
+        let mut list: Vec<&Sheet> = self.sheets.values().collect();
+        list.sort_by_key(|s| (s.order, s.id));
+        list
+    }
+
+    pub fn rename_sheet(&mut self, id: u64, name: String) -> Result<(), Error> {
+        check_name(&name)?;
+        self.sheets.get_mut(&id).ok_or_else(missing)?.name = name;
+        Ok(())
+    }
+
+    pub fn color_sheet(&mut self, id: u64, color: Option<String>) -> Result<(), Error> {
+        if color.as_deref().is_some_and(|c| !is_color(c)) {
+            return Err(invalid("invalid color"));
+        }
+        self.sheets.get_mut(&id).ok_or_else(missing)?.color = color;
+        Ok(())
+    }
+
+    /// 見出しを左から `to` 番目(0始まり)へ動かす。
+    pub fn move_sheet(&mut self, id: u64, to: usize) -> Result<(), Error> {
+        self.sheet(id)?;
+        let mut ids: Vec<u64> = self.tabs().iter().map(|s| s.id).filter(|&i| i != id).collect();
+        ids.insert(to.min(ids.len()), id);
+        for (order, i) in (0u32..).zip(ids) {
+            if let Some(s) = self.sheets.get_mut(&i) {
+                s.order = order;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn copy_sheet(&mut self, id: u64, name: String) -> Result<u64, Error> {
+        check_name(&name)?;
+        let source = self.sheet(id)?;
+        let (cells, color) = (source.cells.clone(), source.color.clone());
+        self.add_sheet(name, cells, color)
+    }
+
+    pub fn delete_sheet(&mut self, id: u64) -> Result<(), Error> {
+        self.sheets.remove(&id).map(|_| ()).ok_or_else(missing)
+    }
+
+    /// 指定したマスだけを置き換える(`None` は消去)。`revision` が違えば拒否する。
+    pub fn update_sheet(&mut self, id: u64, revision: u64, cells: BTreeMap<String, Option<Cell>>) -> Result<u64, Error> {
+        let sheet = self.sheets.get_mut(&id).ok_or_else(missing)?;
+        if sheet.revision != revision {
+            return Err(Error { code: "aborted", message: format!("revision is {}, not {revision}", sheet.revision) });
+        }
+        for (address, cell) in cells {
+            match cell {
+                Some(cell) => {
+                    check_cell(&address, &cell)?;
+                    if cell == Cell::default() {
+                        sheet.cells.remove(&address);
+                    } else {
+                        sheet.cells.insert(address, cell);
+                    }
+                }
+                None => {
+                    sheet.cells.remove(&address);
+                }
+            }
+        }
+        sheet.revision += 1;
+        Ok(sheet.revision)
+    }
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RKintone 表 / Sheet</title>
+<link rel="stylesheet" href="/sheet.css">
+</head>
+<body>
+<div class="bar">
+  <a href="/">アプリ / Apps</a>
+  | トークン / Token: <input id="token" type="password" autocomplete="off">
+  
+  <button type="button" id="printsetup" title="Ctrl+P">印刷設定 / Print</button>
+</div>
+<div class="bar">
+  <button type="button" id="undo" title="Ctrl+Z">元に戻す / Undo</button>
+  <button type="button" id="redo" title="Ctrl+Y">やり直し / Redo</button>
+  <select id="font" title="フォント / Font"></select>
+  <select id="size" title="文字の大きさ / Font size"></select>
+  <button type="button" id="bold" title="Ctrl+B"><b>B</b></button>
+  <button type="button" id="italic" title="Ctrl+I"><i>I</i></button>
+  <button type="button" id="underline" title="Ctrl+U"><u>U</u></button>
+  <select id="align" title="配置 / Align"><option value="">標準</option><option value="left">左</option><option value="center">中央</option><option value="right">右</option></select>
+</div>
+<div class="bar">
+  文字色 / Text <input type="color" id="color" value="#000000"><button type="button" id="nocolor">自動</button>
+  塗り / Fill <input type="color" id="fill" value="#ffff99"><button type="button" id="nofill">塗りなし</button>
+  | よく使う色(クリック=塗り、Shift+クリック=文字) <span id="palette" class="bar"></span>
+</div>
+<div class="bar">
+  罫線 / Borders:
+  <select id="line"><option value="thin">細線</option><option value="thick">太線</option><option value="double">二重線</option><option value="dashed">破線</option><option value="dotted">点線</option></select>
+  <input type="color" id="linecolor" value="#000000" title="線の色">
+  <button type="button" data-border="all">格子</button>
+  <button type="button" data-border="outer" title="Ctrl+Shift+&amp;">外枠</button>
+  <button type="button" data-border="inner">内側</button>
+  <button type="button" data-border="top">上</button>
+  <button type="button" data-border="bottom">下</button>
+  <button type="button" data-border="left">左</button>
+  <button type="button" data-border="right">右</button>
+  <button type="button" data-border="none" title="Ctrl+Shift+_">枠なし</button>
+  <label><input type="checkbox" id="grid" checked> マス目の線 / Gridlines</label>
+</div>
+<div class="bar">
+  部品 / Controls:
+  <button type="button" data-control="checkbox">チェックボックス</button>
+  <button type="button" data-control="radio">ラジオボタン</button>
+  <button type="button" data-control="slider">スライダー</button>
+  <button type="button" data-control="button">ボタン</button>
+  <button type="button" data-control="">部品を外す</button>
+  <button type="button" id="form">フォーム入力 / Form</button>
+</div>
+<div class="bar">
+  <b id="address"></b> <input id="formula" aria-label="数式バー / Formula bar">
+</div>
+<p id="message" role="status"></p>
+<div id="wrap"><table id="table"></table></div>
+<div id="tabbar"><button type="button" id="prevtab" aria-label="前の表 / Previous sheet">◀</button><button type="button" id="nexttab" aria-label="次の表 / Next sheet">▶</button><div id="tabs" role="tablist"></div><button type="button" id="addtab" aria-label="表を追加 / Add sheet">＋</button></div>
+<p class="hint">見出し: ダブルクリックで名前変更、右クリックで複製・削除・色、ドラッグで並べ替え、Alt+PageUp/PageDown で切り替え。</p>
+
+<dialog id="tabdialog"><form method="dialog">
+  <h3 id="tabtitle"></h3>
+  <button value="rename">名前の変更 / Rename</button> <button value="copy">複製 / Duplicate</button>
+  <button value="left">左へ / Move left</button> <button value="right">右へ / Move right</button>
+  <p>見出しの色 / Tab color <input type="color" id="tabcolor" value="#00b050"> <button value="color">この色にする</button> <button value="nocolor">色なし</button></p>
+  <button value="delete">削除 / Delete</button> <button value="cancel">閉じる / Close</button>
+</form></dialog>
+
+<dialog id="dialog"><form method="dialog"><h3 id="title"></h3><div id="inputs"></div><button value="ok">OK</button> <button value="cancel">取消 / Cancel</button></form></dialog>
+
+<dialog id="printdialog"><form method="dialog">
+  <h3>印刷設定 / Print settings</h3>
+  <label>印刷範囲 / Range(空欄=入力のある範囲。例 A1:D20) <input name="range"></label>
+  <label>用紙 / Paper <select name="paper"><option>A4</option><option>A3</option><option>A5</option><option>B4</option><option>B5</option><option>letter</option><option>legal</option></select></label>
+  <label>向き / Orientation <select name="orientation"><option value="portrait">縦</option><option value="landscape">横</option></select></label>
+  <label>余白(mm) / Margins <input name="margin" type="number" min="0" max="50" value="12"></label>
+  <label>拡大縮小(%) / Scale <input name="scale" type="number" min="25" max="200" value="100"></label>
+  <label><input name="fit" type="checkbox"> 1ページの幅に合わせる / Fit to page width</label>
+  <label><input name="gridlines" type="checkbox"> マス目の線も印刷 / Print gridlines</label>
+  <label><input name="headings" type="checkbox"> 行番号・列記号を印刷 / Row and column headings</label>
+  <label><input name="mono" type="checkbox"> 白黒 / Black and white</label>
+  <label><input name="center" type="checkbox"> 左右中央 / Center horizontally</label>
+  <label>各ページに繰り返す見出し行の数 / Repeated title rows <input name="repeat" type="number" min="0" max="10" value="0"></label>
+  <label>改ページする行番号(カンマ区切り) / Page break before rows <input name="breaks"></label>
+  <label>ヘッダー / Header <input name="header"></label>
+  <label>フッター / Footer <input name="footer"></label>
+  <button value="print">印刷 / Print</button> <button value="preview">画面で確認 / Preview</button> <button value="cancel">取消 / Cancel</button>
+</form></dialog>
+<div id="printarea"></div>
+<script src="/sheet.js"></script>
+</body>
+</html>
