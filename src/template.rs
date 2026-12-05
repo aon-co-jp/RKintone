@@ -1,6 +1,6 @@
 //! 業務テンプレート(組み込み)と、利用者が登録したテンプレート。自動見積もりのサンプル。
 //! Built-in business templates, user-registered templates and the sample auto-quotation sheet.
-use crate::sheet::{Border, Cell, Control, Line, ROWS};
+use crate::sheet::{Border, Cell, Format, Layout, Line, ROWS};
 use crate::store::{invalid, Data, Error};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -13,7 +13,7 @@ pub struct Template {
     pub cells: Cells,
 }
 
-const SAMPLE_NAME: &str = "自動見積もり(サンプル)";
+const SAMPLE_NAME: &str = "自動見積もり";
 
 fn address(column: usize, row: u32) -> String {
     format!("{}{row}", char::from(b'A' + column as u8))
@@ -107,46 +107,75 @@ fn ledger(kind: &str, headings: &[&str], formulas: &[(usize, &str)], sum: &[usiz
     c
 }
 
-/// 数量を入れる(またはスライダーを動かす)と金額・値引き・税・合計が計算される見積もり。
+/// 単価表から単価と単位を引き、品目と数量を入れるだけで金額・値引き・税・合計が出る見積書。
 fn auto_quote() -> Cells {
     let mut c = Cells::new();
-    title(&mut c, "自動見積もり(サンプル)");
-    text(&mut c, "A2", "数量のスライダーを動かすと金額が自動で計算されます。単価は書き換えられます。");
-    table(&mut c, 4, &["品目", "単価(円)", "数量", "金額(円)", "数量の調整"], 5, &[(3, "=B#*C#")]);
-    let items = [("基本設計", "50000", "1"), ("画面作成(1画面)", "30000", "3"), ("データ移行", "40000", "0"), ("操作説明(1回)", "20000", "1"), ("保守(1か月)", "10000", "12")];
-    for (row, (name, price, count)) in (5u32..).zip(items) {
+    title(&mut c, "御見積書");
+    for (a, v) in [("A3", "宛先"), ("A4", "件名"), ("A5", "有効期限"), ("B5", "発行日から30日"), ("D3", "見積日"), ("D4", "見積番号"), ("D5", "発行者"), ("D6", "連絡先"), ("G5", "黄色の欄に入力します。品目を単価表と同じ名前にすると単価が入ります。"), ("G6", "単価表(書き換えて使います)。ここは印刷されません。")] {
+        text(&mut c, a, v);
+    }
+    table(&mut c, 8, &["品目", "単価", "数量", "単位", "金額"], 12, &[
+        (1, r#"=IF(A#="","",IFERROR(VLOOKUP(A#,$G$9:$H$28,2,FALSE),""))"#),
+        (3, r#"=IF(A#="","",IFERROR(VLOOKUP(A#,$G$9:$I$28,3,FALSE),""))"#),
+        (4, r#"=IF(OR(A#="",B#="",C#=""),"",B#*C#)"#),
+    ]);
+    let prices = [("基本設計", "50000", "式"), ("画面作成", "30000", "画面"), ("データ移行", "40000", "式"), ("操作説明", "20000", "回"), ("保守", "10000", "か月"), ("出張費", "15000", "回")];
+    let mut list = Cells::new();
+    table(&mut list, 8, &["品目", "単価", "単位"], 20, &[]);
+    for (a, cell) in list {
+        let moved = format!("{}{}", char::from(a.as_bytes()[0] + 6), &a[1..]);
+        c.insert(moved, cell);
+    }
+    for (row, (name, price, unit)) in (9u32..).zip(prices) {
+        text(&mut c, &address(6, row), name);
+        text(&mut c, &address(7, row), price);
+        text(&mut c, &address(8, row), unit);
+    }
+    for (row, (name, count)) in (9u32..).zip([("基本設計", "1"), ("画面作成", "3"), ("保守", "12")]) {
         text(&mut c, &address(0, row), name);
-        text(&mut c, &address(1, row), price);
         text(&mut c, &address(2, row), count);
-        c.entry(address(4, row)).or_default();
     }
-    total(&mut c, 10, 3, "小計", "=SUM(D5:D9)");
-    text(&mut c, "A12", "値引き10%を適用");
-    c.entry("B12".into()).or_default().control = Some(Control::Checkbox);
-    total(&mut c, 11, 3, "値引き", "=INT(D10*B12*0.1)");
-    total(&mut c, 12, 3, "消費税(10%)", "=INT((D10-D11)*0.1)");
-    total(&mut c, 13, 3, "見積金額", "=D10-D11+D12");
-    if let Some(cell) = c.get_mut("D13") {
+    total(&mut c, 21, 4, "小計", "=SUM(E9:E20)");
+    total(&mut c, 22, 4, "値引き", "=INT(E21*B22/100)");
+    total(&mut c, 23, 4, "消費税", "=INT((E21-E22)*B23/100)");
+    total(&mut c, 24, 4, "合計(税込)", "=E21-E22+E23");
+    for (a, v) in [("A22", "値引き率(%)"), ("B22", "0"), ("A23", "消費税率(%)"), ("B23", "10"), ("A25", "備考"), ("A26", "消費税と値引きは円未満を切り捨てています。")] {
+        text(&mut c, a, v);
+    }
+    let mut inputs = vec!["B3".to_string(), "B4".into(), "B5".into(), "E3".into(), "E4".into(), "E5".into(), "E6".into(), "B22".into(), "B23".into(), "B25".into()];
+    for row in 9..=20 {
+        inputs.extend([address(0, row), address(2, row)]);
+    }
+    for row in 9..=28 {
+        inputs.extend([address(6, row), address(7, row), address(8, row)]);
+    }
+    for a in inputs {
+        c.entry(a).or_default().style.fill = Some("#fff2cc".into());
+    }
+    let yen = (9..=20).flat_map(|r| [address(1, r), address(4, r)]).chain((21..=24).map(|r| address(4, r))).chain((9..=28).map(|r| address(7, r)));
+    for a in yen {
+        c.entry(a).or_default().style.format = Some(Format::Yen);
+    }
+    if let Some(cell) = c.get_mut("E24") {
         cell.style.size = Some(16);
-        cell.style.fill = Some("#fff2cc".into());
+        cell.style.fill = Some("#e2efda".into());
     }
-    // スライダーは数量の列そのものに置く
-    for row in 5..=9u32 {
-        let cell = c.entry(address(4, row)).or_default();
-        cell.value = format!("=C{row}");
-    }
-    for row in 5..=9u32 {
-        if let Some(cell) = c.get_mut(&address(2, row)) {
-            cell.control = Some(Control::Slider { min: 0.0, max: 24.0, step: 1.0 });
-        }
-    }
-    text(&mut c, "E4", "数量(確認)");
     c
+}
+
+/// ひな形ごとの列幅と印刷範囲。
+fn builtin_layout(template: &str) -> Layout {
+    let mut layout = Layout::default();
+    if template == "auto_quote" {
+        layout.widths = [("A", 220), ("B", 110), ("C", 70), ("D", 90), ("E", 150), ("F", 30), ("G", 160), ("H", 100), ("I", 60)].map(|(c, w)| (c.to_string(), w)).into();
+        layout.print = "A1:E26".into();
+    }
+    layout
 }
 
 /// 組み込みのテンプレート (ID, 名前)。
 pub const BUILTIN: [(&str, &str); 24] = [
-    ("auto_quote", "自動見積もり(サンプル)"),
+    ("auto_quote", "自動見積もり・見積書"),
     ("daily", "日報"),
     ("sales_daily", "営業日報"),
     ("weekly", "週報"),
@@ -206,7 +235,8 @@ impl Data {
     /// 初回だけ、自動見積もりのサンプルを登録する。消した後は戻さない。
     pub fn seed(&mut self) -> Result<(), Error> {
         if !self.seeded {
-            self.add_sheet(SAMPLE_NAME.into(), auto_quote(), Some("#00b050".into()))?;
+            let id = self.add_sheet(SAMPLE_NAME.into(), auto_quote(), Some("#00b050".into()))?;
+            self.layout_sheet(id, builtin_layout("auto_quote"))?;
             self.seeded = true;
         }
         Ok(())
@@ -221,7 +251,9 @@ impl Data {
         let cells = cells.ok_or_else(|| Error { code: "not_found", message: "template not found".into() })?;
         debug_assert!(cells.len() <= ROWS as usize * 26);
         crate::sheet::check_name(&name)?;
-        self.add_sheet(name, cells, None)
+        let id = self.add_sheet(name, cells, None)?;
+        self.layout_sheet(id, builtin_layout(template))?;
+        Ok(id)
     }
 
     /// 表の内容をテンプレートとして登録する。

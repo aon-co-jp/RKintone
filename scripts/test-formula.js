@@ -37,6 +37,8 @@ assert.deepStrictEqual([...filteredRows(0, { 1: ">=100" })], [3]);
 assert.deepStrictEqual([...filteredRows(0, { 0: "apple", 1: ">60" })], [2, 3]);
 assert.deepStrictEqual([...filteredRows(0, { 0: "<>banana" })], [2]);
 assert.deepStrictEqual([...filteredRows(0, {})], []);
+put({ A9: "保守", C9: "12", G9: "保守", H9: "10000", I9: "か月", B9: '=IF(A9="","",IFERROR(VLOOKUP(A9,$G$9:$H$28,2,FALSE),""))', D9: '=IF(A9="","",IFERROR(VLOOKUP(A9,$G$9:$I$28,3,FALSE),""))', E9: '=IF(OR(A9="",B9="",C9=""),"",B9*C9)', B10: '=IF(A10="","",1)', E10: '=IF(OR(A10="",B10="",C10=""),"",B10*C10)', B22: "5", E21: "=SUM(E9:E20)", E22: "=INT(E21*B22/100)", E23: "=INT((E21-E22)*10/100)", E24: "=E21-E22+E23" });
+for (const [a, e] of [["B9", "10000"], ["D9", "か月"], ["E9", "120000"], ["E10", ""], ["E21", "120000"], ["E22", "6000"], ["E24", "125400"]]) assert.strictEqual(display(a), e, a);
 `, context);
 const video = {};
 vm.createContext(video);

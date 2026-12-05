@@ -16,6 +16,8 @@ pub enum FieldType {
     Date,
     /// `options` のどれか1つ
     Choice,
+    /// ほかの数の項目から自動で計算する。`options` は式1つ
+    Calc,
     /// アップロードした写真の番号
     Photo,
     /// アップロードした動画の番号か、`youtube:ID` `vimeo:ID` `niconico:ID`
@@ -143,8 +145,15 @@ pub fn check_fields(fields: &[Field]) -> Result<(), Error> {
         if !seen.insert(f.code.as_str()) {
             return Err(invalid(format!("duplicate field code: {}", f.code)));
         }
-        if (f.kind == FieldType::Choice) == f.options.is_empty() {
-            return Err(invalid(format!("field {}: options are required for choice and only for choice", f.code)));
+        if matches!(f.kind, FieldType::Choice | FieldType::Calc) == f.options.is_empty() {
+            return Err(invalid(format!("field {}: options are required for choice and calc only", f.code)));
+        }
+        if f.kind == FieldType::Calc {
+            // 式で使えるのは、前にある数か計算の項目だけ(循環しない)
+            let usable = |name: &&str| fields.iter().take_while(|g| g.code != f.code).any(|g| g.code == *name && matches!(g.kind, FieldType::Number | FieldType::Calc));
+            if f.required || f.options.len() != 1 || !crate::calc::names(&f.options[0]).is_some_and(|n| n.iter().all(usable)) {
+                return Err(invalid(format!("field {}: calc needs one expression over earlier number fields, and is never required", f.code)));
+            }
         }
     }
     Ok(())
@@ -156,6 +165,10 @@ pub fn check_values(fields: &[Field], mut values: Values) -> Result<Values, Erro
         return Err(invalid(format!("unknown field: {code}")));
     }
     values.retain(|_, v| !v.is_empty());
+    // 計算の項目は送られた値を使わない
+    for f in fields.iter().filter(|f| f.kind == FieldType::Calc) {
+        values.remove(&f.code);
+    }
     for f in fields {
         let Some(v) = values.get(&f.code) else {
             if f.required {
@@ -168,11 +181,17 @@ pub fn check_values(fields: &[Field], mut values: Values) -> Result<Values, Erro
             FieldType::Number => v.parse::<f64>().is_ok_and(f64::is_finite),
             FieldType::Date => is_date(v),
             FieldType::Choice => f.options.contains(v),
+            FieldType::Calc => false,
             FieldType::Photo => is_media_id(v),
             FieldType::Video => is_media_id(v) || is_video_link(v),
         };
         if !ok {
             return Err(invalid(format!("field {}: invalid value", f.code)));
+        }
+    }
+    for f in fields.iter().filter(|f| f.kind == FieldType::Calc) {
+        if let Some(v) = crate::calc::evaluate(&f.options[0], &values) {
+            values.insert(f.code.clone(), v);
         }
     }
     Ok(values)

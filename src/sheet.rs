@@ -50,6 +50,9 @@ pub struct Layout {
     pub heights: BTreeMap<u32, u16>,
     pub freeze_rows: u8,
     pub freeze_cols: u8,
+    /// 印刷範囲の初期値(例 `A1:E26`)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub print: String,
 }
 
 impl Layout {
@@ -64,6 +67,9 @@ impl Layout {
         }
         if !self.heights.iter().all(|(r, h)| (1..=ROWS).contains(r) && (16..=400).contains(h)) {
             return Err(invalid("row height must be 16 to 400"));
+        }
+        if !self.print.is_empty() && !self.print.split_once(':').is_some_and(|(a, b)| is_address(a) && is_address(b)) {
+            return Err(invalid("print range must look like A1:E26"));
         }
         if self.freeze_rows > 10 || self.freeze_cols > 5 {
             return Err(invalid("freeze at most 10 rows and 5 columns"));

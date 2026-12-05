@@ -267,6 +267,32 @@ async fn media_is_checked_stored_in_chunks_and_pruned() {
 }
 
 #[tokio::test]
+async fn app_templates_and_calculated_fields() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let list = call(&app, "AppTemplates/List", json!({})).await.1["templates"].clone();
+    assert_eq!(list.as_array().unwrap().len(), 24);
+    assert_eq!(call(&app, "AppTemplates/Use", json!({ "template": "receiving" })).await.1, json!({ "app": 1 }));
+    assert_eq!(call(&app, "AppTemplates/Use", json!({ "template": "nope" })).await.0, 404);
+    let values = json!({ "検査日": "2026-12-06", "仕入先": "A社", "品番": "X-1", "検査数": "300", "不良数": "4", "不良率": "999" });
+    let record = call(&app, "Records/Add", json!({ "app": 1, "values": values })).await.1["record"].clone();
+    assert_eq!(record["values"]["不良率"], "1.33");
+    let changed = json!({ "検査日": "2026-12-06", "仕入先": "A社", "品番": "X-1", "検査数": "0" });
+    let updated = call(&app, "Records/Update", json!({ "app": 1, "id": 1, "revision": 1, "values": changed })).await.1["record"].clone();
+    assert!(updated["values"].get("不良率").is_none());
+    let field = |code: &str, kind: &str, options: Value| json!({ "code": code, "label": code, "type": kind, "options": options });
+    for bad in [json!(["a*2"]), json!(["b"]), json!(["1+"]), json!([]), json!(["1", "2"])] {
+        let fields = json!([field("b", "calc", bad), field("a", "number", json!([]))]);
+        assert_eq!(call(&app, "Apps/Create", json!({ "name": "x", "fields": fields })).await.0, 400);
+    }
+    // 見積書は単価表と印刷範囲を持つ
+    assert_eq!(call(&app, "Templates/Use", json!({ "template": "auto_quote", "name": "q" })).await.0, 200);
+    let sheet = call(&app, "Sheets/Get", json!({ "sheet": 1 })).await.1;
+    assert_eq!(sheet["layout"]["print"], "A1:E26");
+    assert_eq!(sheet["cells"]["G9"]["value"], "基本設計");
+    assert!(sheet["cells"]["B9"]["value"].as_str().unwrap().contains("VLOOKUP(A9,$G$9:$H$28"));
+}
+
+#[tokio::test]
 async fn code_generation_splits_or_joins_and_escapes() {
     let app = router(Config { store: Store::memory(), token: None, read_token: None });
     call(&app, "Apps/Create", json!({ "name": "</script><b>x", "fields": [{ "code": "t", "label": "件名", "type": "text" }] })).await;

@@ -109,3 +109,26 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone のレコードの編集画面、結合・条件付き書式・日付の表示形式・グラフ・利用者の権限、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: a record edit screen in RKintone, merged cells, conditional formatting, date formats, charts, per-user permissions; masking the gateway log; aruaru.pro reconnection; VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
+
+## 2026-12-06 RKintone: 実用の自動見積もりと業務アプリ24種 / A usable quotation sheet and 24 business apps
+
+**日本語**
+- 自動見積もりを実務向けの「御見積書」に作り直しました。品目と数量を入れると、単価表から単価と単位が入り、金額・値引き・消費税・合計が出ます。単価表は右側にあり、印刷範囲(A1:E26)の外です。値引き率と税率は変えられます。単価表に無い品目は単価を直接入力します。
+- 業務アプリのひな形を24種類追加しました。事務所: 顧客、案件、タスク、経費精算、備品、来客、稟議、問い合わせ。店舗: 商品台帳、在庫、日次売上、予約、発注、衛生点検。製造・品質: 受入検査、工程内検査、出荷検査、不具合報告、是正処置、設備点検、測定器の校正、生産日報、ヒヤリハット、変化点管理。
+- 計算項目(`calc:式`、`+ - * /`、`round` `floor` `ceil`)を追加し、不良率や在庫などをサーバーで自動計算します。
+- レコードの編集と検索を追加しました。画面は先頭500件を表示・検索します。
+- 実測: `cargo test`(単体2件・API 11件)と node の試験が成功。ブラウザで見積書の自動計算(合計 290,765 円まで手計算と一致)、生産日報の作成・追加・編集・検索、CSP 違反なし。印刷範囲の行数と列数を確認(紙への印刷は未確認)。
+- 注意: 既に使っているデータでは、最初に登録された古いサンプルは変わりません。テンプレートの「自動見積もり・見積書」から新しい表を作ってください。税の端数処理などは自社の規定と、各業務の項目は現場と合わせて確認してください。法令や規格(インボイス、ISO など)への適合は確認していません。
+- 未対応: 出力した Python・TypeScript アプリは計算項目を自動計算しません。承認の流れや利用者ごとの権限はありません。
+
+**English**
+- Rebuilt the quotation sheet for real use: enter item and quantity and the unit price and unit come from a price list, with amounts, discount, consumption tax and total. The price list sits outside the print range (A1:E26); rates are editable; items not in the list take a typed price.
+- Added 24 app templates for offices (customers, deals, tasks, expenses, assets, visitors, approvals, inquiries), shops (products, stock, daily sales, reservations, orders, hygiene) and manufacturing and quality (incoming, in-process and shipping inspection, defects, corrective actions, equipment checks, gauge calibration, production reports, near misses, change control).
+- Added calculated fields (`calc:expression` with `+ - * /`, `round`, `floor`, `ceil`) computed on the server, plus record editing and search (the first 500 records).
+- Verified: `cargo test` (2 unit, 11 API) and node tests pass; in a browser: quotation totals matching a hand calculation, creating the production report app, adding, editing and searching, no CSP violations. Print range dimensions checked; printing on paper not checked.
+- Note: existing data keeps the old sample; create a new sheet from the quotation template. Check rounding rules and fields against your own practice; compliance with laws or standards (invoice system, ISO) was not verified.
+- Not supported: generated Python/TypeScript apps do not compute calculated fields; no approval workflow or per-user permissions.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の出力アプリの計算項目対応、利用者の権限と承認、一覧の集計とグラフ、結合・条件付き書式・日付の表示形式、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: calculated fields in generated apps, per-user permissions and approvals, totals and charts, merged cells, conditional formatting, date formats, masking the gateway log, aruaru.pro reconnection, VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
