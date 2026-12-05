@@ -86,5 +86,8 @@ async function play(control) {
   }
   $("player").showModal();
 }
-$("player").onclose = () => $("playerbody").replaceChildren(); // 閉じたら再生を止める
-$("closeplayer").onclick = () => $("player").close();
+// 再生の窓があるページだけ。閉じたら再生を止める
+if (document.getElementById("player")) {
+  $("player").onclose = () => $("playerbody").replaceChildren();
+  $("closeplayer").onclick = () => $("player").close();
+}

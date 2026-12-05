@@ -2,6 +2,7 @@
 //! Export and import of apps, records, sheets and templates as one JSON package.
 use crate::media::Media;
 use crate::sheet::{Cell, Layout};
+use crate::site::Content;
 use crate::store::{invalid, Data, Error, Field, FieldType, Values};
 use crate::template::Cells;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,13 @@ pub struct SheetPackage {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SitePackage {
+    pub name: String,
+    pub content: Content,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Package {
     pub format: String,
     #[serde(default)]
@@ -39,6 +47,8 @@ pub struct Package {
     pub sheets: Vec<SheetPackage>,
     #[serde(default)]
     pub templates: Vec<SheetPackage>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<SitePackage>,
     /// 使っている写真・動画の説明(中身は含まない)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<Media>,
@@ -48,7 +58,7 @@ impl Data {
     /// `app` か `sheet` を指定するとその1つ。どちらも無ければ全部。
     pub fn export(&self, app: Option<u64>, sheet: Option<u64>) -> Result<Package, Error> {
         let all = app.is_none() && sheet.is_none();
-        let mut package = Package { format: FORMAT.into(), apps: Vec::new(), sheets: Vec::new(), templates: Vec::new(), media: Vec::new() };
+        let mut package = Package { format: FORMAT.into(), apps: Vec::new(), sheets: Vec::new(), templates: Vec::new(), sites: Vec::new(), media: Vec::new() };
         let apps = match app {
             Some(id) => vec![self.app(id)?],
             None if all => self.apps.values().collect(),
@@ -69,7 +79,10 @@ impl Data {
         if all {
             package.templates = self.templates.values().map(|t| SheetPackage { name: t.name.clone(), color: None, cells: t.cells.clone(), layout: Layout::default() }).collect();
         }
-        let mut used = std::collections::BTreeSet::new();
+        if all {
+            package.sites = self.sites.values().map(|s| SitePackage { name: s.name.clone(), content: s.content.clone() }).collect();
+        }
+        let mut used: std::collections::BTreeSet<u64> = package.sites.iter().flat_map(|s| s.content.media()).collect();
         for s in package.sheets.iter().chain(&package.templates) {
             used.extend(s.cells.values().filter_map(|c| c.control.as_ref()).flat_map(|c| c.media()));
         }
@@ -101,6 +114,12 @@ impl Data {
                     }
                 }
             }
+        }
+        for s in &mut package.sites {
+            s.content.keep_media(&|id| id == 0 || keep(id));
+        }
+        for s in std::mem::take(&mut package.sites) {
+            self.create_site(s.name, s.content)?;
         }
         let counts = (package.apps.len(), package.sheets.len(), package.templates.len());
         for a in package.apps {

@@ -222,3 +222,25 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限・条件付き書式です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and conditional formatting in RKintone. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 ホームページビルダー / Website builder
+
+**日本語**
+- `/site` にホームページビルダーを追加しました。部品はクリックかドラッグで追加し、「移動」のつまみや ↑↓ で並べ替えます。文字はページ上で直接直せます。変更は自動保存し、元に戻せます。
+- 部品: 大見出し帯・見出し・文章・写真・ボタン・箇条書き・表・横並びカード・動画(URL かファイル)・お問い合わせ(メールへのリンク)・アプリのレコード一覧・区切り線・余白。
+- 応用: 複数ページとメニュー、色・文字の形・本文の幅、ひな形5種(白紙・会社・お店・工場・作品集)、PC/タブレット/スマホ幅の確認。
+- 「公開用に書き出す」は HTML・style.css・写真の ZIP です。中身をそのまま Web サーバーに置きます。**自動で公開する機能はありません**。アプリの一覧を置くと、その内容が公開されます(書き出し前に確認します)。
+- API: `rkintone.Sites/List|Get|Create|Save|Delete`。リンクは https・http・mailto・tel・ページ内のみ。全体の書き出し・読み込みと、未使用写真の削除にもサイトを含めます。
+- 確認: 単体5件・API14件の試験。ブラウザで、ひな形作成、全部品の追加、ページ上の文字の入力、写真アップロード、元に戻す、自動保存、書き出した ZIP の中身(文字はエスケープ)と表示、CSP 違反なし。ドラッグはブラウザのドラッグイベントを発生させて確認し、**実際のマウスでのドラッグとスマホのタッチ操作は未確認**です。入力フォームの送信受付、独自ドメインへの公開はありません。
+
+**English**
+- Added a website builder at `/site`. Add blocks by click or drag, reorder with the grip or arrows, edit text on the page. Changes autosave and can be undone.
+- Blocks: hero, heading, text, image, button, list, table, cards, video (URL or file), contact (mail link), app record list, divider, spacer.
+- Advanced: multiple pages with a menu, colours, font and width, five templates (blank, company, shop, factory, portfolio), PC/tablet/phone preview.
+- Export produces a ZIP of HTML, style.css and media to place on any web server. **There is no automatic publishing.** App record lists make those records public (confirmed before export).
+- API: `rkintone.Sites/List|Get|Create|Save|Delete`. Links are limited to https, http, mailto, tel and pages. Full export/import and media pruning include sites.
+- Verified: 5 unit and 14 API tests; in a browser template creation, every block, typing on the page, image upload, undo, autosave, the exported ZIP content (text escaped) and its rendering, no CSP violations. Drag and drop was checked with dispatched drag events; **a real mouse drag and touch were not verified**. No form submission handling or domain publishing.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。RKintone のホームページビルダー(/site)を続けて強化してください(部品の追加、スマホ用メニュー、フォーム、公開手順など)。あとは利用者ごとの権限と条件付き書式です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Keep improving the RKintone website builder at /site (more blocks, mobile menu, forms, publishing steps), then per-user permissions and conditional formatting. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.

@@ -152,12 +152,13 @@ impl Data {
         values.iter().filter(move |(code, _)| codes.contains(code)).filter_map(|(_, v)| v.parse().ok())
     }
 
-    /// 表・テンプレート・レコードのどこからも使われていないものの番号。
+    /// 表・テンプレート・レコード・サイトのどこからも使われていないものの番号。
     fn unused_media(&self) -> Vec<u64> {
         let cells = self.sheets.values().flat_map(|s| s.cells.values()).chain(self.templates.values().flat_map(|t| t.cells.values()));
         let used: BTreeSet<u64> = cells.filter_map(|c| c.control.as_ref()).flat_map(|c| c.media()).collect();
         let records = self.apps.values().flat_map(|a| a.records.values().flat_map(|r| Data::record_media(&a.fields, &r.values)));
-        let used: BTreeSet<u64> = used.into_iter().chain(records).collect();
+        let sites = self.sites.values().flat_map(|s| s.content.media());
+        let used: BTreeSet<u64> = used.into_iter().chain(records).chain(sites).collect();
         self.media.keys().copied().filter(|id| !used.contains(id)).collect()
     }
 }

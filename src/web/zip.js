@@ -15,7 +15,7 @@ function zip(entries) {
   let offset = 0;
   const record = (size, fields) => { const v = new DataView(new ArrayBuffer(size)); for (const [at, value, width] of fields) width === 2 ? v.setUint16(at, value, true) : v.setUint32(at, value, true); return new Uint8Array(v.buffer); };
   for (const [name, text] of entries) {
-    const n = new TextEncoder().encode(name), d = new TextEncoder().encode(text), crc = crc32(d);
+    const n = new TextEncoder().encode(name), d = text instanceof Uint8Array ? text : new TextEncoder().encode(text), crc = crc32(d);
     const head = record(30, [[0, 0x04034b50], [4, 20, 2], [6, 0x800, 2], [14, crc], [18, d.length], [22, d.length], [26, n.length, 2]]);
     central.push(record(46, [[0, 0x02014b50], [4, 20, 2], [6, 20, 2], [8, 0x800, 2], [16, crc], [20, d.length], [24, d.length], [28, n.length, 2], [42, offset]]), n);
     parts.push(head, n, d);
