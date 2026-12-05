@@ -377,3 +377,19 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限と条件付き書式、ホームページビルダーのさらなる強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and conditional formatting in RKintone, plus further website builder work. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 表の条件付き書式 / Conditional formatting in sheets
+
+**日本語**
+- 範囲を選んで「条件付き書式」を押し、条件(`>100`・`<=0`・`=済`・`<>0`・含む文字)を入れると、合うマスに上の「塗り」と「文字色」を当てます。空のマスには当てません。「条件を消す」で外せます。
+- 値の変更にその場で追従し、行や列の挿入・削除で範囲も移動します。印刷にも反映します。**Excel の読み書きとコード出力には反映されません**。
+- 確認: 数式の試験、単体5件・API14件の試験と、ブラウザで適用・値の変更・印刷用の表・行の挿入・解除・元に戻す、CSP 違反なし。
+
+**English**
+- Select cells, press "Highlight if" and enter a condition (`>100`, `<=0`, `=done`, `<>0`, or contained text); matching cells take the current fill and text colours. Empty cells are skipped. "Clear rules" removes them.
+- Updates as values change, moves with inserted or deleted rows and columns, and applies to printing. **Not carried into .xlsx import/export or generated code.**
+- Verified: formula tests, 5 unit and 14 API tests, and in a browser apply, value change, print table, row insert, clear, undo, no CSP violations.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限、表のグラフ、ホームページビルダーのさらなる強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and sheet charts in RKintone, plus further website builder work. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.

@@ -158,7 +158,7 @@ function structure(axis, sign) {
 }
 function newLayout() {
   const l = clone(sheet.layout) || {};
-  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [] };
+  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [], rules: l.rules || [] };
 }
 // 挿入・削除に合わせて、列幅か行高の番号をずらす
 function shiftLayout(axis, at, count) {
@@ -170,6 +170,8 @@ function shiftLayout(axis, at, count) {
     if (i < (axis === 0 ? ROWS : COLS)) out[axis === 0 ? i + 1 : String.fromCharCode(65 + i)] = size;
   }
   if (axis === 0) layout.heights = out; else layout.widths = out;
+  const moved = (m) => shiftReferences("=" + m, axis, at, count).slice(1);
+  layout.rules = layout.rules.map((r) => ({ ...r, range: moved(r.range) })).filter((r) => !r.range.includes("#"));
   layout.merges = layout.merges.map((m) => shiftReferences("=" + m, axis, at, count).slice(1)).filter((m) => { const [a, b] = m.split(":"); return !m.includes("#") && a !== b; });
   if (layout.print) { const moved = shiftReferences("=" + layout.print, axis, at, count).slice(1); layout.print = moved.includes("#") ? "" : moved; }
   return layout;
@@ -338,6 +340,31 @@ function applyFilter() {
 
 // ── 表示 ──
 const CSS_LINE = { thin: "1px solid", thick: "3px solid", double: "3px double", dashed: "1px dashed", dotted: "1px dotted" };
+// ── 条件付き書式 ──
+function highlight_(td, a) {
+  for (const rule of highlights(a, sheet && sheet.layout && sheet.layout.rules)) {
+    if (rule.fill) td.style.backgroundColor = rule.fill;
+    if (rule.color) td.style.color = rule.color;
+    if (rule.bold) td.style.fontWeight = "bold";
+  }
+}
+async function addRule() {
+  if (!needSheet()) return;
+  const b = bounds(), range = name(b.r1, b.c1) + ":" + name(b.r2, b.c2);
+  const a = await ask(range + " の条件(>100  <=0  =済  <>0  または含む文字)。色は上の「塗り」と「文字色」を使います / Condition", [["条件 / Condition", ">0"]]);
+  if (!a || !a[0].trim()) return;
+  const layout = newLayout(), text = $("color").value;
+  layout.rules = [...layout.rules, { range, when: a[0].trim().slice(0, 60), fill: $("fill").value, color: text === "#000000" ? "" : text, bold: false }];
+  change({}, layout);
+}
+function clearRules() {
+  if (!needSheet()) return;
+  const b = bounds(), layout = newLayout();
+  const kept = layout.rules.filter((rule) => { const [from, to] = rule.range.split(":").map(position); return !touches({ r1: from[0], r2: to[0], c1: from[1], c2: to[1] }, b); });
+  if (kept.length === layout.rules.length) return say("この範囲に条件付き書式はありません / No rules here");
+  layout.rules = kept;
+  change({}, layout);
+}
 function decorate(td, s, value) {
   if (s.font) td.style.fontFamily = ["serif", "sans-serif", "monospace"].includes(s.font) ? s.font : '"' + s.font + '"';
   if (s.size) { td.style.fontSize = s.size + "pt"; td.style.height = Math.max(22, s.size * 1.7) + "px"; }
@@ -389,6 +416,7 @@ function paint(r, c) {
   const value = display(a);
   td.removeAttribute("style");
   decorate(td, (data && data.style) || {}, value);
+  highlight_(td, a);
   if (data && data.control) td.replaceChildren(widget(a, data, value)); else td.textContent = formatValue(value, data && data.style && data.style.format);
 }
 function highlight() {
@@ -628,6 +656,7 @@ function buildPrint(s) {
       if (joined && (m.r1 !== r || m.c1 !== c)) continue;
       const a = name(r, c), td = tr.insertCell(), data = get(a), value = display(a);
       decorate(td, (data && data.style) || {}, value);
+      highlight_(td, a);
       if (joined) { td.colSpan = Math.min(m.c2, c2) - c + 1; td.rowSpan = Math.min(m.r2, r2) - r + 1; }
       const kind = data && data.control && data.control.type;
       if (kind === "checkbox") td.textContent = value === "TRUE" ? "☑" : "☐";
@@ -765,6 +794,8 @@ $("colwidth").onclick = () => run(() => resize(1));
 $("rowheight").onclick = () => run(() => resize(0));
 $("freeze").onclick = () => freeze(true);
 $("merge").onclick = merge;
+$("addrule").onclick = () => run(addRule);
+$("clearrules").onclick = clearRules;
 $("unmerge").onclick = unmerge;
 $("unfreeze").onclick = () => freeze(false);
 $("color").onchange = () => style("color", $("color").value);

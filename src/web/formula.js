@@ -259,16 +259,29 @@ function formatValue(value, kind) {
 
 // フィルター。見出し行の下の、空の行までを対象に、条件に合わない行の番号(0始まり)を返す。
 // 条件が = <> < <= > >= で始まれば比較、それ以外は「含む」(大文字小文字を区別しない)
+// マスが条件に合うか。記号で始まらなければ「その文字を含む」
+function meets(a, text) {
+  const shown = display(a);
+  if (!/^(<=|>=|<>|=|<|>)/.test(text)) return shown.toLowerCase().includes(text.toLowerCase());
+  let value;
+  try { value = cellValue(a, new Set()); } catch { value = shown; }
+  return matches(value, text);
+}
+// マスに当てはまる条件付き書式。空のマスには当てない
+function highlights(a, rules) {
+  if (display(a) === "") return [];
+  const [r, c] = position(a);
+  return (rules || []).filter((rule) => {
+    const [from, to] = rule.range.split(":").map(position);
+    return r >= from[0] && r <= to[0] && c >= from[1] && c <= to[1] && meets(a, rule.when);
+  });
+}
 function filteredRows(header, filters) {
   const used = new Set(Object.keys(sheet.cells).filter((a) => sheet.cells[a].value).map((a) => position(a)[0]));
   const hidden = [];
   for (let r = header + 1; r < ROWS && used.has(r); r++) {
     const keep = Object.entries(filters).every(([c, text]) => {
-      const shown = display(name(r, Number(c)));
-      if (!/^(<=|>=|<>|=|<|>)/.test(text)) return shown.toLowerCase().includes(text.toLowerCase());
-      let value;
-      try { value = cellValue(name(r, Number(c)), new Set()); } catch { value = shown; }
-      return matches(value, text);
+      return meets(name(r, Number(c)), text);
     });
     if (!keep) hidden.push(r);
   }
