@@ -7,6 +7,9 @@ let sheet = null, anchor = [0, 0], cursor = [0, 0], dragging = false;
 const undoStack = [], redoStack = [], tds = [];
 let saving = Promise.resolve();
 let tabs = [];
+// フィルターは画面だけの状態(保存しない)。表を開き直すと解除される
+let filter = null;
+const hidden = new Set();
 
 async function call(method, body) {
   const headers = { "content-type": "application/json", "x-rkintone": "1" };
@@ -74,7 +77,7 @@ function redo() { const e = redoStack.pop(); if (e) { undoStack.push(e); apply(e
 const bounds = () => ({ r1: Math.min(anchor[0], cursor[0]), r2: Math.max(anchor[0], cursor[0]), c1: Math.min(anchor[1], cursor[1]), c2: Math.max(anchor[1], cursor[1]) });
 function selected() {
   const { r1, r2, c1, c2 } = bounds(), list = [];
-  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) list.push(name(r, c));
+  for (let r = r1; r <= r2; r++) if (!hidden.has(r)) for (let c = c1; c <= c2; c++) list.push(name(r, c));
   return list;
 }
 function restyle(edit) {
@@ -117,7 +120,7 @@ function borders(kind) {
 // ── 行と列の挿入・削除、並べ替え、下へのコピー ──
 // axis: 0=行, 1=列。選んでいる行(列)の数だけ、挿入(sign=1)か削除(sign=-1)する
 function structure(axis, sign) {
-  if (!needSheet()) return;
+  if (!needSheet() || filtering()) return;
   const b = bounds(), at = axis === 0 ? b.r1 : b.c1, size = (axis === 0 ? b.r2 : b.c2) - at + 1, count = sign * size;
   const limit = axis === 0 ? ROWS : COLS, made = {};
   for (const [a, cell] of Object.entries(sheet.cells)) {
@@ -217,7 +220,7 @@ function placed(source, r, c, delta) {
   return out;
 }
 function sortRows(direction) {
-  if (!needSheet()) return;
+  if (!needSheet() || filtering()) return;
   const { r1, r2, c1, c2 } = bounds();
   if (r1 === r2) return say("並べ替える行を2行以上選んでください(見出しは含めない)/ Select two or more rows, without the heading");
   const key = Math.max(c1, Math.min(c2, anchor[1]));
@@ -237,10 +240,38 @@ function sortRows(direction) {
   change(next);
 }
 function fillDown() {
-  if (!needSheet()) return;
+  if (!needSheet() || filtering()) return;
   const { r1, r2, c1, c2 } = bounds(), next = {};
   for (let r = r1 + 1; r <= r2; r++) for (let c = c1; c <= c2; c++) next[name(r, c)] = placed(get(name(r1, c)), r, c, r - r1);
   change(next);
+}
+
+// ── フィルター ──
+function filtering() {
+  if (filter) say("先にフィルターを解除してください / Clear the filter first");
+  return Boolean(filter);
+}
+async function setFilter() {
+  if (!needSheet()) return;
+  const [r, c] = cursor, header = filter ? filter.header : r, columns = filter ? filter.columns : {};
+  const a = await ask((header + 1) + " 行目を見出しにして " + String.fromCharCode(65 + c) + " 列を絞り込み(含む文字、または >100 =済 <>0。空で解除)/ Filter this column", [["条件 / Condition", columns[c] || ""]]);
+  if (!a) return;
+  const next = { ...columns };
+  if (a[0]) next[c] = a[0]; else delete next[c];
+  filter = Object.keys(next).length ? { header, columns: next } : null;
+  render();
+  say(filter ? hidden.size + " 行を隠しています / rows hidden" : "");
+}
+function clearFilter() { filter = null; if (sheet) render(); say(""); }
+function applyFilter() {
+  hidden.clear();
+  if (sheet && filter) for (const r of filteredRows(filter.header, filter.columns)) hidden.add(r);
+  const rows = $("table").tBodies[0].rows;
+  for (let r = 0; r < ROWS; r++) {
+    rows[r].hidden = hidden.has(r);
+    for (let c = 0; c < COLS; c++) tds[r][c].classList.toggle("filtered", Boolean(filter && r === filter.header && c in filter.columns));
+  }
+  if (hidden.has(cursor[0])) { cursor = [filter.header, cursor[1]]; anchor = [...cursor]; }
 }
 
 // ── 表示 ──
@@ -309,8 +340,11 @@ function highlight() {
   $("font").value = s.font || ""; $("size").value = s.size || ""; $("align").value = s.align || ""; $("format").value = s.format || "";
   for (const k of ["bold", "italic", "underline"]) $(k).setAttribute("aria-pressed", String(Boolean(s[k])));
 }
-function render() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) paint(r, c); arrange(); highlight(); }
+function render() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) paint(r, c); applyFilter(); arrange(); highlight(); }
 function select(r, c, extend) {
+  // 隠れた行は、動いている向きへ飛ばす
+  const step = r < cursor[0] ? -1 : 1;
+  while (hidden.has(r)) r += step;
   cursor = [Math.max(0, Math.min(ROWS - 1, r)), Math.max(0, Math.min(COLS - 1, c))];
   if (!extend) anchor = [...cursor];
   highlight();
@@ -405,12 +439,13 @@ $("wrap").addEventListener("keydown", (e) => {
 $("wrap").addEventListener("copy", (e) => {
   if (e.target !== $("wrap") || !sheet) return;
   const { r1, r2, c1, c2 } = bounds(), lines = [];
-  for (let r = r1; r <= r2; r++) lines.push(Array.from({ length: c2 - c1 + 1 }, (_, i) => display(name(r, c1 + i))).join("\t"));
+  for (let r = r1; r <= r2; r++) if (!hidden.has(r)) lines.push(Array.from({ length: c2 - c1 + 1 }, (_, i) => display(name(r, c1 + i))).join("\t"));
   e.clipboardData.setData("text/plain", lines.join("\n")); e.preventDefault();
 });
 $("wrap").addEventListener("paste", (e) => {
   if (e.target !== $("wrap") || !sheet) return;
   e.preventDefault();
+  if (filtering()) return;
   const { r1, c1 } = bounds(), next = {};
   e.clipboardData.getData("text/plain").replace(/\r?\n$/, "").split(/\r?\n/).forEach((line, i) => line.split("\t").forEach((value, j) => {
     if (r1 + i < ROWS && c1 + j < COLS) { const a = name(r1 + i, c1 + j); next[a] = draft(a); next[a].value = value; }
@@ -523,7 +558,7 @@ function buildPrint(s) {
     }
   };
   // 繰り返す見出し行は thead に置くと、各ページの先頭に出る
-  for (let r = r1; r <= r2; r++) row(r < r1 + repeat ? thead : tbody, r);
+  for (let r = r1; r <= r2; r++) if (!hidden.has(r)) row(r < r1 + repeat ? thead : tbody, r);
   if (s.footer) note(table.createTFoot(), s.footer, "footline");
   area.replaceChildren(table);
   let scale = Math.max(25, Math.min(200, Number(s.scale) || 100)) / 100;
@@ -568,6 +603,7 @@ async function load(id) {
   sheet = await call("Sheets/Get", { sheet: Number(id) });
   for (const c of Object.values(sheet.cells)) c.style = c.style || {};
   undoStack.length = redoStack.length = 0;
+  filter = null;
   say("");
   drawTabs();
   render();
@@ -661,6 +697,8 @@ for (const b of document.querySelectorAll("[data-structure]")) b.onclick = () =>
 $("sortup").onclick = () => sortRows(1);
 $("sortdown").onclick = () => sortRows(-1);
 $("filldown").onclick = fillDown;
+$("filter").onclick = () => run(setFilter);
+$("unfilter").onclick = clearFilter;
 $("grid").onchange = () => $("table").classList.toggle("nogrid", !$("grid").checked);
 $("undo").onclick = undo; $("redo").onclick = redo;
 $("form").onclick = () => run(form);
