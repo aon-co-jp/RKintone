@@ -52,6 +52,13 @@
   <label><input type="checkbox" id="grid" checked> マス目の線 / Gridlines</label>
 </div>
 <div class="bar">
+  行と列 / Rows and columns:
+  <button type="button" data-structure="0,1">行を挿入</button><button type="button" data-structure="0,-1">行を削除</button>
+  <button type="button" data-structure="1,1">列を挿入</button><button type="button" data-structure="1,-1">列を削除</button>
+  | <button type="button" id="sortup">昇順 / A→Z</button><button type="button" id="sortdown">降順 / Z→A</button>
+  <button type="button" id="filldown" title="Ctrl+D">下へコピー / Fill down</button>
+</div>
+<div class="bar">
   部品 / Controls:
   <button type="button" data-control="checkbox">チェックボックス</button>
   <button type="button" data-control="radio">ラジオボタン</button>
