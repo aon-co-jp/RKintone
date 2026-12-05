@@ -150,3 +150,27 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の一覧の集計とグラフ、利用者の権限と承認、結合・条件付き書式・日付の表示形式、ゲートウェイのログの伏せ字、aruaru.pro の再接続、VBA の `On Error` です。本番の aruaru-db の入れ替えと DB パスワードの交換は利用者の確認が必要です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: totals and charts for RKintone lists, per-user permissions and approvals, merged cells, conditional formatting, date formats, masking the gateway log, aruaru.pro reconnection, VBA `On Error`. The production aruaru-db swap and password rotation need the user's confirmation. Run no tests that play sound. Verify before claiming done, no secrets, no new REST. Every time, update the four docs in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese.
+
+## 2026-12-06 kintone との相互変換 / Conversion from and to kintone
+
+**日本語**
+- 画面の「kintone との相互変換」と `rkintone.Kintone/Import|Export|Pull|Push` を追加しました。
+- ファイル: kintone のフィールド定義 JSON と、レコード(JSON か UTF-8 の CSV)を取り込めます。書き出しは ZIP(`kintone-fields.json`・`records.json`・`records.csv`)です。
+- URL: `https://〜.cybozu.com/k/番号/` と API トークンで取り込み・追加します。他のホストや http は拒否します。トークンは保存もログ出力もしません。送信は追加だけなので、何度も送ると重複します。
+- 対応しない型(テーブル、関連レコードなど)は飛ばして注意に出します。計算式は丸めの形だけ引き継ぎ、ほかは数値になります。写真・動画の中身は送りません。
+- `pl2pl kintone` は、フィールド定義 JSON(とレコード JSON)があれば `rkintone-import.json` を出します。そのまま `rkintone.Kintone/Import` に渡せます。
+- 確認済み: 単体 5 件と API 11 件の試験、ブラウザでのファイル取り込み・ZIP 書き出し・不正な URL の拒否、pl2pl の出力の取り込み。
+- **未確認**: 本物の kintone アカウントに対する URL の取り込み・追加(偽の通信での試験だけです)。
+
+**English**
+- Added a "Convert from and to kintone" panel and `rkintone.Kintone/Import|Export|Pull|Push`.
+- Files: import a kintone field definition JSON plus records (JSON or UTF-8 CSV). Export gives a ZIP (`kintone-fields.json`, `records.json`, `records.csv`).
+- URL: pull from or add to `https://*.cybozu.com/k/<app>/` with an API token. Other hosts and plain http are rejected. The token is never stored or logged. Push only adds records, so sending twice duplicates them.
+- Unsupported types (tables, related records and so on) are skipped with a warning. Only rounding-style formulas carry over as calculations; others become numbers. Photo and video contents are not sent.
+- `pl2pl kintone` writes `rkintone-import.json` when it finds a field definition JSON (and records JSON); post it to `rkintone.Kintone/Import` as is.
+- Verified: 5 unit and 11 API tests, browser file import, ZIP export and bad-URL rejection, and importing pl2pl's output.
+- **Not verified**: URL pull and push against a real kintone account (tested with a fake transport only).
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限・一覧の集計・セル結合です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions, list totals and merged cells in RKintone. No audio tests. Verify before reporting done, never write secrets, add no new REST. Each iteration update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push, update the VPS and write a resume message. Reply in Japanese only.
