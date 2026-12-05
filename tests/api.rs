@@ -242,6 +242,25 @@ async fn media_is_checked_stored_in_chunks_and_pruned() {
     assert_eq!(ask("Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": link("youtube", "dQw4w9WgXcQ") })).await.0, 200);
     assert_eq!(ask("Media/Prune", json!({})).await.1["removed"], 1);
     assert!(folder.join("1").exists() && !folder.join("2").exists());
+    // レコードの写真・動画の項目
+    let fields = json!([{ "code": "p", "label": "写真", "type": "photo" }, { "code": "v", "label": "動画", "type": "video" }]);
+    ask("Apps/Create", json!({ "name": "m", "fields": fields })).await;
+    for bad in [json!({ "p": "x" }), json!({ "p": "youtube:dQw4w9WgXcQ" }), json!({ "v": "youtube:bad" }), json!({ "v": "http://example.com/a.mp4" })] {
+        assert_eq!(ask("Records/Add", json!({ "app": 1, "values": bad })).await.0, 400);
+    }
+    assert_eq!(ask("Records/Add", json!({ "app": 1, "values": { "p": "1", "v": "youtube:dQw4w9WgXcQ" } })).await.0, 200);
+    ask("Sheets/Delete", json!({ "sheet": 1 })).await;
+    assert_eq!(ask("Media/Prune", json!({})).await.1["removed"], 0, "a record still uses the photo");
+    // 別の環境へ読み込むと、番号が同じでも別の写真は指さない
+    let package = ask("Data/Export", json!({ "app": 1 })).await.1["package"].clone();
+    assert_eq!(package["media"][0]["name"], "a.png");
+    assert_eq!(ask("Data/Import", json!({ "package": package })).await.0, 200);
+    assert_eq!(ask("Records/List", json!({ "app": 2 })).await.1["records"][0]["values"]["p"], "1");
+    let other = router(Config { store: Store::memory(), token: None, read_token: None });
+    call(&other, "Media/Create", json!({ "name": "other.png", "type": "image/png", "size": 22 })).await;
+    assert_eq!(call(&other, "Data/Import", json!({ "package": package })).await.0, 200);
+    let values = call(&other, "Records/List", json!({ "app": 1 })).await.1["records"][0]["values"].clone();
+    assert_eq!(values, json!({ "p": "0", "v": "youtube:dQw4w9WgXcQ" }));
     assert_eq!(ask("Media/Delete", json!({ "media": 1 })).await.0, 200);
     assert!(!folder.join("1").exists());
     let _ = (std::fs::remove_file(&path), std::fs::remove_dir_all(&folder));

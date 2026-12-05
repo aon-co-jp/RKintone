@@ -137,7 +137,7 @@ pub enum Provider {
 }
 
 impl Provider {
-    fn accepts(self, id: &str) -> bool {
+    pub(crate) fn accepts(self, id: &str) -> bool {
         let digits = |s: &str| !s.is_empty() && s.len() <= 12 && s.bytes().all(|b| b.is_ascii_digit());
         match self {
             Provider::Youtube => id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
@@ -148,6 +148,24 @@ impl Provider {
 }
 
 impl Control {
+    /// 使えない番号を 0(存在しない)に置き換える。表紙は外す。
+    pub(crate) fn keep_media(&mut self, keep: &dyn Fn(u64) -> bool) {
+        let check = |id: &mut u64| {
+            if !keep(*id) {
+                *id = 0;
+            }
+        };
+        match self {
+            Control::Photo { media } => check(media),
+            Control::Video { media, poster } => {
+                check(media);
+                *poster = poster.filter(|p| keep(*p));
+            }
+            Control::Link { poster, .. } => *poster = poster.filter(|p| keep(*p)),
+            _ => {}
+        }
+    }
+
     /// この部品が使うアップロード済みの番号。
     pub fn media(&self) -> Vec<u64> {
         match self {

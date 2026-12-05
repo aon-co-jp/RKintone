@@ -2,7 +2,7 @@
 //! 本文は Connect(JSON)で分けて送受信する。
 //! Photo and video storage: metadata in the data file, bytes in a separate folder,
 //! transferred in chunks over Connect (JSON).
-use crate::store::{invalid, Data, Error, Store};
+use crate::store::{invalid, Data, Error, FieldType, Store, Values};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +19,7 @@ pub const CHUNK: usize = 768 * 1024;
 /// `Media/Append` の本文の上限(base64 と JSON の分を含む)
 pub const APPEND_LIMIT: usize = CHUNK / 3 * 4 + 4096;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Media {
     pub id: u64,
     pub name: String,
@@ -146,10 +146,18 @@ impl Data {
         Ok(id)
     }
 
-    /// 表とテンプレートのどのマスからも使われていないものの番号。
+    /// レコードの写真・動画の項目が指す番号。
+    pub(crate) fn record_media<'a>(fields: &[crate::store::Field], values: &'a Values) -> impl Iterator<Item = u64> + 'a {
+        let codes: Vec<String> = fields.iter().filter(|f| matches!(f.kind, FieldType::Photo | FieldType::Video)).map(|f| f.code.clone()).collect();
+        values.iter().filter(move |(code, _)| codes.contains(code)).filter_map(|(_, v)| v.parse().ok())
+    }
+
+    /// 表・テンプレート・レコードのどこからも使われていないものの番号。
     fn unused_media(&self) -> Vec<u64> {
         let cells = self.sheets.values().flat_map(|s| s.cells.values()).chain(self.templates.values().flat_map(|t| t.cells.values()));
         let used: BTreeSet<u64> = cells.filter_map(|c| c.control.as_ref()).flat_map(|c| c.media()).collect();
+        let records = self.apps.values().flat_map(|a| a.records.values().flat_map(|r| Data::record_media(&a.fields, &r.values)));
+        let used: BTreeSet<u64> = used.into_iter().chain(records).collect();
         self.media.keys().copied().filter(|id| !used.contains(id)).collect()
     }
 }

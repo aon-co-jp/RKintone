@@ -476,6 +476,8 @@ pub fn router(config: Config) -> Router {
         .route("/formula.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/formula.js").into()) }))
         .route("/zip.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/zip.js").into()) }))
         .route("/video.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/video.js").into()) }))
+        .route("/media.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/media.css").into()) }))
+        .route("/mediacore.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/mediacore.js").into()) }))
         .route("/media.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/media.js").into()) }))
         .route("/gen.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/gen.js").into()) }))
         .route("/{service}/{method}", post(rpc))

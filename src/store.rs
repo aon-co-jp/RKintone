@@ -16,6 +16,10 @@ pub enum FieldType {
     Date,
     /// `options` のどれか1つ
     Choice,
+    /// アップロードした写真の番号
+    Photo,
+    /// アップロードした動画の番号か、`youtube:ID` `vimeo:ID` `niconico:ID`
+    Video,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -110,6 +114,23 @@ fn is_date(s: &str) -> bool {
     n[2] >= 1 && n[2] <= days
 }
 
+fn is_media_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 18 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_video_link(s: &str) -> bool {
+    use crate::sheet::Provider;
+    s.split_once(':').is_some_and(|(site, id)| {
+        let provider = match site {
+            "youtube" => Provider::Youtube,
+            "vimeo" => Provider::Vimeo,
+            "niconico" => Provider::Niconico,
+            _ => return false,
+        };
+        provider.accepts(id)
+    })
+}
+
 pub fn check_fields(fields: &[Field]) -> Result<(), Error> {
     if fields.is_empty() || fields.len() > 200 {
         return Err(invalid("an app needs 1 to 200 fields"));
@@ -147,6 +168,8 @@ pub fn check_values(fields: &[Field], mut values: Values) -> Result<Values, Erro
             FieldType::Number => v.parse::<f64>().is_ok_and(f64::is_finite),
             FieldType::Date => is_date(v),
             FieldType::Choice => f.options.contains(v),
+            FieldType::Photo => is_media_id(v),
+            FieldType::Video => is_media_id(v) || is_video_link(v),
         };
         if !ok {
             return Err(invalid(format!("field {}: invalid value", f.code)));

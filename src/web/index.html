@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RKintone</title>
+<link rel="stylesheet" href="/media.css">
 </head>
 <body>
 <h1>RKintone</h1>
@@ -15,8 +16,8 @@
 <ul id="apps"></ul>
 <form id="create">
   <p>名前 / Name: <input name="name" required></p>
-  <p>項目(1行に1つ:コード,表示名,型。型は text number date choice:A|B。必須は末尾に ,required)<br>
-     Fields (one per line: code,label,type; type is text, number, date or choice:A|B; add ,required if required)<br>
+  <p>項目(1行に1つ:コード,表示名,型。型は text number date choice:A|B photo(写真)video(動画)。必須は末尾に ,required)<br>
+     Fields (one per line: code,label,type; type is text, number, date, choice:A|B, photo or video; add ,required if required)<br>
   <textarea name="fields" rows="5" cols="60" required>title,件名,text,required
 price,金額,number</textarea></p>
   <button>アプリを作る / Create app</button>
@@ -32,14 +33,18 @@ price,金額,number</textarea></p>
      Import CSV (first line: field codes. Nothing is added if any row is wrong. Up to about 64 KiB):
      <input id="import" type="file" accept=".csv,text/csv"></p>
 </section>
+<p><button type="button" id="prunemedia">未使用の写真・動画を削除 / Remove unused media</button></p>
 <h2>インポートとエクスポート / Import and export</h2>
 <p><button type="button" id="exportall">全部を書き出す / Export everything</button>
 <button type="button" id="exportapp">開いているアプリを書き出す / Export this app</button></p>
 <p>読み込み / Import (.json): <input id="importall" type="file" accept=".json"> 既存のものは書き換えず、追加します(約4MBまで)。</p>
 <h2>コード出力 / Code output</h2>
 <div id="generate" data-kind="app"></div>
+<dialog id="player"><button type="button" id="closeplayer">閉じる / Close</button><div id="playerbody"></div></dialog>
 <script src="/zip.js"></script>
+<script src="/video.js"></script>
 <script src="/app.js"></script>
+<script src="/mediacore.js"></script>
 <script src="/gen.js"></script>
 </body>
 </html>
