@@ -121,6 +121,38 @@ async function drawSummary() {
   const table = $("summary").querySelector("table");
   table.tHead.replaceChildren(head);
   table.tBodies[0].replaceChildren(...rows);
+  const field = $("chartfield").value;
+  $("chartfield").replaceChildren(...result.fields.map((c) => new Option(label(c), c)));
+  if (result.fields.includes(field)) $("chartfield").value = field;
+  lastSummary = result;
+  drawChart();
+}
+
+let lastSummary = null;
+// まとまりごとの横棒グラフ。0 を基準に、負の値は左へ伸ばす
+function drawChart() {
+  const code = $("chartfield").value, key = $("chartvalue").value;
+  const bars = (lastSummary ? lastSummary.groups : []).filter((g) => g.totals[code]).map((g) => [g.key || "(空欄)", g.totals[code][key]]);
+  if (!bars.length) return $("chart").replaceChildren();
+  const low = Math.min(0, ...bars.map((b) => b[1])), high = Math.max(0, ...bars.map((b) => b[1]));
+  const left = 160, width = 360, step = 24, x = (v) => left + (v - low) / (high - low || 1) * width;
+  const draw = (tag, attributes, text) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const full = left + width + 110, height = bars.length * step;
+  const svg = draw("svg", { width: full, height, viewBox: "0 0 " + full + " " + height, role: "img", "aria-label": "棒グラフ / Bar chart" });
+  bars.forEach(([name, value], i) => {
+    const y = i * step;
+    svg.append(
+      draw("text", { x: left - 8, y: y + 16, "text-anchor": "end", fill: "currentColor" }, name.length > 12 ? name.slice(0, 11) + "…" : name),
+      draw("rect", { x: Math.min(x(0), x(value)), y: y + 4, width: Math.abs(x(value) - x(0)), height: step - 8, fill: value < 0 ? "#c0392b" : "#2e6fba" }),
+      draw("text", { x: Math.max(x(0), x(value)) + 6, y: y + 16, fill: "currentColor" }, value.toLocaleString("ja-JP", { maximumFractionDigits: 4 })),
+    );
+  });
+  $("chart").replaceChildren(svg);
 }
 
 function drawRows() {
@@ -228,6 +260,7 @@ $("useapptemplate").onclick = () => run(async () => {
 });
 $("search").oninput = drawRows;
 $("group").onchange = () => run(drawSummary);
+$("chartfield").onchange = $("chartvalue").onchange = drawChart;
 $("summary").ontoggle = () => { if ($("summary").open && current) run(drawSummary); };
 $("cancel").onclick = () => { editing = null; drawForm(); };
 
