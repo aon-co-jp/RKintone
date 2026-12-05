@@ -1,0 +1,34 @@
+// 計算式の試験 / formula tests:  node scripts/test-formula.js
+const assert = require("node:assert");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const context = { assert };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(__dirname + "/../src/web/formula.js", "utf8") + `
+var sheet = { cells: {} };
+const get = (a) => sheet.cells[a];
+function put(values) { sheet.cells = {}; for (const [a, v] of Object.entries(values)) sheet.cells[a] = { value: v }; }
+put({ A1: "10", A2: "20", A3: "りんご", B1: "100", B2: "200", B3: "300", C1: "=C2", C2: "=C1", D1: "'=1+1", E1: "=A1*2" });
+const is = (formula, expected) => { sheet.cells.Z9 = { value: "=" + formula }; assert.strictEqual(display("Z9"), expected, formula); };
+is("A1+A2*2", "50"); is("(A1+A2)*2", "60"); is("2^3^1", "8"); is("-A1+1", "-9"); is("10/4", "2.5"); is("0.1+0.2", "0.3");
+is("1/0", "#DIV/0!"); is("A3+1", "#VALUE!"); is("NOPE(1)", "#NAME?"); is("A201", "#REF!"); is("1+", "#ERROR"); is("C1", "#CIRC!");
+is("SUM(A1:A3,5)", "35"); is("AVERAGE(A1:A3)", "15"); is("COUNT(A1:A3)", "2"); is("COUNTA(A1:A3)", "3"); is("MAX(A1:B3)", "300"); is("sum(a1:a2)", "30");
+is('IF(A1>5,"大","小")', "大"); is('IF(A1<>10,1,2)', "2"); is('IF(FALSE,1/0,7)', "7"); is('IFERROR(1/0,"x")', "x"); is("AND(A1=10,A2=20)", "TRUE"); is("NOT(OR(FALSE,0))", "TRUE");
+is("ROUND(2.345,2)", "2.35"); is("ROUND(-2.5,0)", "-3"); is("ROUNDUP(1.001,2)", "1.01"); is("ROUNDDOWN(1234,-2)", "1200"); is("INT(-1.5)", "-2"); is("MOD(-7,3)", "2"); is("ABS(-3)", "3");
+is('SUMIF(A1:A2,">15",B1:B2)', "200"); is('COUNTIF(A1:A3,"りんご")', "1"); is('SUMIF(A1:A3,"<>10",B1:B3)', "500");
+is("VLOOKUP(20,A1:B3,2,FALSE)", "200"); is('VLOOKUP("りんご",A1:B3,2,FALSE)', "300"); is("VLOOKUP(15,A1:B2,2)", "100"); is("VLOOKUP(5,A1:B2,2,FALSE)", "#N/A");
+is('"a""b"&A1', 'a"b10'); is('LEN("あいう")', "3"); is('LEFT("abc",2)&RIGHT("abc",0)', "ab"); is('MID("abcdef",2,3)', "bcd"); is('UPPER("a")&LOWER("B")', "Ab");
+is("$A$1+A$2", "30"); is("E1+1", "21"); is("D1", "=1+1");
+put({ A1: "=" + "(".repeat(5000) + "1" + ")".repeat(5000) }); assert.strictEqual(display("A1"), "#ERROR");
+assert.strictEqual(shiftReferences('=SUM(A1:A5)+B3&"A3"', 0, 1, 1), '=SUM(A1:A6)+B4&"A3"');
+assert.strictEqual(shiftReferences("=SUM(A1:A5)", 0, 0, -1), "=SUM(A1:A4)");
+assert.strictEqual(shiftReferences("=SUM(A1:A5)", 0, 4, -1), "=SUM(A1:A4)");
+assert.strictEqual(shiftReferences("=SUM(A2:A3)", 0, 1, -2), "=SUM(#REF!)");
+assert.strictEqual(shiftReferences("=$B$2+C1", 1, 1, -1), "=#REF!+B1");
+assert.strictEqual(shiftReferences("=B2", 1, 0, 1), "=C2");
+const down = (r, c, fixedRow) => [fixedRow ? r : r + 2, c];
+assert.strictEqual(rewrite("=A1+A$1+$B2", down), "=A3+A$1+$B4");
+assert.strictEqual(rewrite("plain A1", down), "plain A1");
+`, context);
+console.log("formula tests passed");

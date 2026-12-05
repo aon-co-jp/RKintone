@@ -104,6 +104,70 @@ function borders(kind) {
   change(next);
 }
 
+// ── 行と列の挿入・削除、並べ替え、下へのコピー ──
+// axis: 0=行, 1=列。選んでいる行(列)の数だけ、挿入(sign=1)か削除(sign=-1)する
+function structure(axis, sign) {
+  if (!needSheet()) return;
+  const b = bounds(), at = axis === 0 ? b.r1 : b.c1, size = (axis === 0 ? b.r2 : b.c2) - at + 1, count = sign * size;
+  const limit = axis === 0 ? ROWS : COLS, made = {};
+  for (const [a, cell] of Object.entries(sheet.cells)) {
+    const p = position(a);
+    if (sign < 0 && p[axis] >= at && p[axis] < at + size) continue;
+    if (p[axis] >= at) p[axis] += count;
+    if (p[axis] >= limit) {
+      if (cell.value || cell.control) return say("表の端からはみ出すので挿入できません / Cannot insert: cells would fall off the sheet");
+      continue;
+    }
+    const next = clone(cell);
+    next.value = shiftReferences(next.value || "", axis, at, count);
+    if (next.control && next.control.type === "button") {
+      const target = shiftReferences("=" + next.control.target, axis, at, count).slice(1);
+      if (isAddress(target)) next.control.target = target; else delete next.control;
+    }
+    made[name(...p)] = next;
+  }
+  const next = {};
+  for (const a of new Set([...Object.keys(sheet.cells), ...Object.keys(made)])) next[a] = made[a] || null;
+  change(next);
+}
+const BORDERS = ["top", "right", "bottom", "left"];
+// 中身と書式を (r, c) へ写す。罫線は写し先のものを残し、相対参照は行の差だけずらす
+function placed(source, r, c, delta) {
+  const to = draft(name(r, c)), from = clone(source) || { value: "", style: {} };
+  const style = {};
+  for (const [k, v] of Object.entries(from.style || {})) if (!BORDERS.includes(k)) style[k] = v;
+  for (const k of BORDERS) if (to.style[k]) style[k] = to.style[k];
+  const out = { value: rewrite(from.value || "", (row, col, fixedRow) => [fixedRow ? row : row + delta, col]), style };
+  if (from.control) out.control = from.control;
+  return out;
+}
+function sortRows(direction) {
+  if (!needSheet()) return;
+  const { r1, r2, c1, c2 } = bounds();
+  if (r1 === r2) return say("並べ替える行を2行以上選んでください(見出しは含めない)/ Select two or more rows, without the heading");
+  const key = Math.max(c1, Math.min(c2, anchor[1]));
+  const rows = [];
+  for (let r = r1; r <= r2; r++) {
+    const shown = display(name(r, key)), n = Number(shown);
+    rows.push({ r, shown, n: shown !== "" && !Number.isNaN(n) ? n : null, cells: Array.from({ length: c2 - c1 + 1 }, (_, i) => clone(get(name(r, c1 + i)))) });
+  }
+  rows.sort((x, y) => {
+    // 空は向きに関係なく最後。数は文字より前
+    if (x.shown === "" || y.shown === "") return (x.shown === "") - (y.shown === "") || x.r - y.r;
+    const order = x.n !== null && y.n !== null ? x.n - y.n : x.n !== null ? -1 : y.n !== null ? 1 : x.shown.localeCompare(y.shown, "ja");
+    return order * direction || x.r - y.r;
+  });
+  const next = {};
+  rows.forEach((row, i) => row.cells.forEach((cell, j) => { next[name(r1 + i, c1 + j)] = placed(cell, r1 + i, c1 + j, r1 + i - row.r); }));
+  change(next);
+}
+function fillDown() {
+  if (!needSheet()) return;
+  const { r1, r2, c1, c2 } = bounds(), next = {};
+  for (let r = r1 + 1; r <= r2; r++) for (let c = c1; c <= c2; c++) next[name(r, c)] = placed(get(name(r1, c)), r, c, r - r1);
+  change(next);
+}
+
 // ── 表示 ──
 const CSS_LINE = { thin: "1px solid", thick: "3px solid", double: "3px double", dashed: "1px dashed", dotted: "1px dotted" };
 function decorate(td, s, value) {
@@ -250,6 +314,7 @@ $("wrap").addEventListener("keydown", (e) => {
   else if (mod && key === "i") toggle("italic");
   else if (mod && key === "u") toggle("underline");
   else if (mod && key === "p") run(printSetup);
+  else if (mod && key === "d") fillDown();
   else if (mod && key === "a") { anchor = [0, 0]; cursor = [ROWS - 1, COLS - 1]; highlight(); }
   else if (key === "delete" || key === "backspace") {
     const next = {};
@@ -512,6 +577,10 @@ $("nofill").onclick = () => style("fill", "");
 for (const k of ["bold", "italic", "underline"]) $(k).onclick = () => toggle(k);
 for (const b of document.querySelectorAll("[data-border]")) b.onclick = () => borders(b.dataset.border);
 for (const b of document.querySelectorAll("[data-control]")) b.onclick = () => run(() => control(b.dataset.control));
+for (const b of document.querySelectorAll("[data-structure]")) b.onclick = () => { const [axis, sign] = b.dataset.structure.split(",").map(Number); structure(axis, sign); };
+$("sortup").onclick = () => sortRows(1);
+$("sortdown").onclick = () => sortRows(-1);
+$("filldown").onclick = fillDown;
 $("grid").onchange = () => $("table").classList.toggle("nogrid", !$("grid").checked);
 $("undo").onclick = undo; $("redo").onclick = redo;
 $("form").onclick = () => run(form);
