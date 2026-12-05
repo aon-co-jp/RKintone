@@ -243,3 +243,16 @@ function shiftReferences(value, axis, at, count) {
   }
   return "=" + out.join("");
 }
+
+// 表示形式。数でない値(文字やエラー)はそのまま返す / number formats; non-numbers pass through
+function formatValue(value, kind) {
+  const n = Number(value);
+  if (!kind || value === "" || !Number.isFinite(n)) return value;
+  const text = (v, digits, group) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: group });
+  if (kind === "integer") return text(n, 0, false);
+  if (kind === "decimal") return text(n, 2, false);
+  if (kind === "comma") return n.toLocaleString("en-US", { maximumFractionDigits: 10 });
+  if (kind === "yen") return (n < 0 && Math.round(n) !== 0 ? "-¥" : "¥") + text(Math.abs(n), 0, true);
+  if (kind === "percent") return n.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false, style: "percent" });
+  return value;
+}

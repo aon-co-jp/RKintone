@@ -94,6 +94,13 @@ struct ColorSheet {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct LayoutSheet {
+    sheet: u64,
+    layout: sheet::Layout,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct MoveSheet {
     sheet: u64,
     to: usize,
@@ -259,7 +266,7 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
         }
         "rkintone.Sheets/Get" => {
             let q: SheetId = parse(body)?;
-            store.read(|d| d.sheet(q.sheet).map(|s| json!({ "sheet": s.id, "name": s.name, "revision": s.revision, "cells": s.cells })))
+            store.read(|d| d.sheet(q.sheet).map(|s| json!({ "sheet": s.id, "name": s.name, "revision": s.revision, "cells": s.cells, "layout": s.layout })))
         }
         "rkintone.Sheets/Update" => {
             let q: UpdateSheet = parse(body)?;
@@ -276,6 +283,10 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
         "rkintone.Sheets/Color" => {
             let q: ColorSheet = parse(body)?;
             store.write(|d| d.color_sheet(q.sheet, q.color)).map(|()| json!({}))
+        }
+        "rkintone.Sheets/Layout" => {
+            let q: LayoutSheet = parse(body)?;
+            store.write(|d| d.layout_sheet(q.sheet, q.layout)).map(|()| json!({}))
         }
         "rkintone.Sheets/Move" => {
             let q: MoveSheet = parse(body)?;

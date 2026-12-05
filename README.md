@@ -110,14 +110,15 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - 部品: チェックボックス、ラジオボタン、スライダー、ボタン(指定のマスに数を足す)、1行目を見出しにしたフォーム入力。
 - 計算式: `+ - * / ^ &`、比較(`= <> < <= > >=`)、かっこ、文字列、`$` つきの参照、`SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`。
 - 行と列の挿入・削除(式の参照を直す。表の外へはみ出す場合は行わない)、選んだ行の昇順・降順の並べ替え、下へコピー(`Ctrl+D`)。
+- 列幅・行高の指定、選んだマスの上の行(10まで)と左の列(5まで)の固定、表示形式(整数・小数2桁・桁区切り・円・%)。保存する値は変えません。列幅と表示形式は Excel の書き出しには含まれず、出力した HTML には固定が含まれません。
 - 下の見出し: 追加、切り替え、名前変更、複製、削除、色、並べ替え。
 - 印刷設定: 範囲、用紙、向き、余白、拡大縮小、幅合わせ、線・行列番号、白黒、左右中央、繰り返し見出し行、改ページ、ヘッダー・フッター、画面で確認。
 
-**まだ無いもの**: 結合、列幅・行高の変更、固定、フィルター、条件付き書式、表示形式(通貨・日付など)、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
+**まだ無いもの**: 結合、列幅のドラッグ変更、フィルター、条件付き書式、日付などの表示形式、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、同時編集の反映、`Z` より右の列。Excel と同じではありません。
 
-**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
+**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * / ^ &`, comparisons, strings, `$` references and `SUM AVERAGE MIN MAX COUNT COUNTA INT ABS MOD ROUND ROUNDUP ROUNDDOWN IF IFERROR AND OR NOT COUNTIF SUMIF VLOOKUP LEN LEFT RIGHT MID CONCAT CONCATENATE TRIM UPPER LOWER TODAY`; insert and delete rows and columns (references are adjusted), sort the selected rows, fill down (`Ctrl+D`); column width and row height, freezing top rows (up to 10) and left columns (up to 5), number formats (integer, 2 decimals, thousands, yen, percent; stored values are unchanged; Excel export omits widths and formats, HTML export omits freezing); bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
 
-**Not yet**: merged cells, column width and row height, freeze panes, filter, conditional formatting, number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
+**Not yet**: merged cells, drag-to-resize, filter, conditional formatting, date and other number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, live collaboration, columns beyond Z. This is not equivalent to Excel.
 
 ## テンプレート・読み込み・書き出し / Templates, import and export
 

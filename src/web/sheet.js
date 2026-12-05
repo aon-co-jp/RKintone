@@ -38,13 +38,22 @@ function persist(addresses) {
     say("保存できませんでした。読み直しました / Not saved, reloaded: " + e.message);
   });
 }
-function apply(cells) {
+function apply(cells, layout) {
   say("");
   for (const [a, c] of Object.entries(cells)) { if (c) sheet.cells[a] = clone(c); else delete sheet.cells[a]; }
+  if (layout) sheet.layout = clone(layout);
   render();
-  persist(Object.keys(cells));
+  if (Object.keys(cells).length) persist(Object.keys(cells));
+  if (layout) persistLayout();
 }
-function change(next) {
+function persistLayout() {
+  const target = sheet, layout = clone(sheet.layout);
+  saving = saving.then(() => call("Sheets/Layout", { sheet: target.sheet, layout })).catch(async (e) => {
+    await load(target.sheet).catch(() => {});
+    say("保存できませんでした。読み直しました / Not saved, reloaded: " + e.message);
+  });
+}
+function change(next, layout) {
   if (!needSheet()) return;
   const before = {}, after = {};
   for (const [a, c] of Object.entries(next)) {
@@ -52,13 +61,14 @@ function change(next) {
     if (JSON.stringify(value) === JSON.stringify(get(a))) continue;
     before[a] = clone(get(a)); after[a] = value;
   }
-  if (!Object.keys(after).length) return render();
-  undoStack.push({ before, after }); if (undoStack.length > 100) undoStack.shift();
+  const moved = layout && JSON.stringify(layout) !== JSON.stringify(sheet.layout) ? layout : undefined;
+  if (!Object.keys(after).length && !moved) return render();
+  undoStack.push({ before, after, was: moved && clone(sheet.layout), now: moved }); if (undoStack.length > 100) undoStack.shift();
   redoStack.length = 0;
-  apply(after);
+  apply(after, moved);
 }
-function undo() { const e = undoStack.pop(); if (e) { redoStack.push(e); apply(e.before); } }
-function redo() { const e = redoStack.pop(); if (e) { undoStack.push(e); apply(e.after); } }
+function undo() { const e = undoStack.pop(); if (e) { redoStack.push(e); apply(e.before, e.was); } }
+function redo() { const e = redoStack.pop(); if (e) { undoStack.push(e); apply(e.after, e.now); } }
 
 // ── 範囲と書式 ──
 const bounds = () => ({ r1: Math.min(anchor[0], cursor[0]), r2: Math.max(anchor[0], cursor[0]), c1: Math.min(anchor[1], cursor[1]), c2: Math.max(anchor[1], cursor[1]) });
@@ -128,7 +138,72 @@ function structure(axis, sign) {
   }
   const next = {};
   for (const a of new Set([...Object.keys(sheet.cells), ...Object.keys(made)])) next[a] = made[a] || null;
-  change(next);
+  change(next, shiftLayout(axis, at, count));
+}
+function newLayout() {
+  const l = clone(sheet.layout) || {};
+  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0 };
+}
+// 挿入・削除に合わせて、列幅か行高の番号をずらす
+function shiftLayout(axis, at, count) {
+  const layout = newLayout(), source = axis === 0 ? layout.heights : layout.widths, out = {};
+  for (const [key, size] of Object.entries(source)) {
+    let i = axis === 0 ? Number(key) - 1 : key.charCodeAt(0) - 65;
+    if (count < 0 && i >= at && i < at - count) continue;
+    if (i >= at) i += count;
+    if (i < (axis === 0 ? ROWS : COLS)) out[axis === 0 ? i + 1 : String.fromCharCode(65 + i)] = size;
+  }
+  if (axis === 0) layout.heights = out; else layout.widths = out;
+  return layout;
+}
+async function resize(axis) {
+  if (!needSheet()) return;
+  const b = bounds(), from = axis === 0 ? b.r1 : b.c1, to = axis === 0 ? b.r2 : b.c2;
+  const a = await ask(axis === 0 ? "行の高さ(16〜400、空で標準)/ Row height" : "列の幅(20〜600、空で標準)/ Column width", [["点 / px", ""]]);
+  if (!a) return;
+  const text = a[0].trim(), size = Number(text), [low, high] = axis === 0 ? [16, 400] : [20, 600];
+  if (text && !(Number.isInteger(size) && size >= low && size <= high)) return say("指定が正しくありません / Invalid");
+  const layout = newLayout(), map = axis === 0 ? layout.heights : layout.widths;
+  for (let i = from; i <= to; i++) { const key = axis === 0 ? i + 1 : String.fromCharCode(65 + i); if (text) map[key] = size; else delete map[key]; }
+  change({}, layout);
+}
+function freeze(on) {
+  if (!needSheet()) return;
+  const layout = newLayout();
+  if (on && (cursor[0] > 10 || cursor[1] > 5)) return say("固定できるのは10行と5列までです / Freeze at most 10 rows and 5 columns");
+  layout.freeze_rows = on ? cursor[0] : 0; layout.freeze_cols = on ? cursor[1] : 0;
+  change({}, layout);
+}
+// 列幅・行高と固定。固定の位置は、描いたあとの実際の大きさから決める
+function arrange() {
+  const layout = (sheet && sheet.layout) || {}, widths = layout.widths || {}, heights = layout.heights || {};
+  const table = $("table"), head = table.tHead.rows[0], rows = table.tBodies[0].rows;
+  for (let c = 0; c < COLS; c++) {
+    const w = widths[String.fromCharCode(65 + c)], px = w ? w + "px" : "";
+    for (const cell of [head.cells[c + 1], ...tds.map((r) => r[c])]) Object.assign(cell.style, { width: px, minWidth: px, maxWidth: px });
+    head.cells[c + 1].style.left = ""; head.cells[c + 1].style.zIndex = "";
+  }
+  for (let r = 0; r < ROWS; r++) {
+    const h = heights[r + 1];
+    if (h) for (const td of tds[r]) td.style.height = h + "px";
+    rows[r].cells[0].style.top = ""; rows[r].cells[0].style.zIndex = "";
+  }
+  const stick = (cell, side, offset, level) => {
+    cell.style.position = "sticky"; cell.style[side] = offset + "px"; cell.style.zIndex = String(Math.max(level, Number(cell.style.zIndex) || 0));
+    if (cell.tagName === "TD" && !cell.style.backgroundColor) cell.style.backgroundColor = "#fff";
+  };
+  let top = head.offsetHeight;
+  for (let r = 0; r < (layout.freeze_rows || 0); r++) {
+    stick(rows[r].cells[0], "top", top, 3);
+    for (let c = 0; c < COLS; c++) stick(tds[r][c], "top", top, c < (layout.freeze_cols || 0) ? 3 : 2);
+    top += rows[r].offsetHeight;
+  }
+  let left = head.cells[0].offsetWidth;
+  for (let c = 0; c < (layout.freeze_cols || 0); c++) {
+    stick(head.cells[c + 1], "left", left, 4);
+    for (let r = 0; r < ROWS; r++) stick(tds[r][c], "left", left, r < (layout.freeze_rows || 0) ? 3 : 1);
+    left += head.cells[c + 1].offsetWidth;
+  }
 }
 const BORDERS = ["top", "right", "bottom", "left"];
 // 中身と書式を (r, c) へ写す。罫線は写し先のものを残し、相対参照は行の差だけずらす
@@ -220,7 +295,7 @@ function paint(r, c) {
   const value = display(a);
   td.removeAttribute("style");
   decorate(td, (data && data.style) || {}, value);
-  if (data && data.control) td.replaceChildren(widget(a, data, value)); else td.textContent = value;
+  if (data && data.control) td.replaceChildren(widget(a, data, value)); else td.textContent = formatValue(value, data && data.style && data.style.format);
 }
 function highlight() {
   const { r1, r2, c1, c2 } = bounds();
@@ -231,10 +306,10 @@ function highlight() {
   const data = sheet && get(name(...cursor)), s = (data && data.style) || {};
   $("address").textContent = r1 === r2 && c1 === c2 ? name(...cursor) : name(r1, c1) + ":" + name(r2, c2);
   $("formula").value = (data && data.value) || "";
-  $("font").value = s.font || ""; $("size").value = s.size || ""; $("align").value = s.align || "";
+  $("font").value = s.font || ""; $("size").value = s.size || ""; $("align").value = s.align || ""; $("format").value = s.format || "";
   for (const k of ["bold", "italic", "underline"]) $(k).setAttribute("aria-pressed", String(Boolean(s[k])));
 }
-function render() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) paint(r, c); highlight(); }
+function render() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) paint(r, c); arrange(); highlight(); }
 function select(r, c, extend) {
   cursor = [Math.max(0, Math.min(ROWS - 1, r)), Math.max(0, Math.min(COLS - 1, c))];
   if (!extend) anchor = [...cursor];
@@ -251,7 +326,7 @@ function edit(initial) {
   let done = false;
   const finish = (save, move) => {
     if (done) return; done = true;
-    const value = input.value; input.remove(); paint(r, c);
+    const value = input.value; input.remove(); paint(r, c); arrange();
     if (save) commit(a, value);
     if (move) { $("wrap").focus(); select(r + move[0], c + move[1]); }
   };
@@ -444,7 +519,7 @@ function buildPrint(s) {
       const kind = data && data.control && data.control.type;
       if (kind === "checkbox") td.textContent = value === "TRUE" ? "☑" : "☐";
       else if (kind === "radio") td.textContent = value === "TRUE" ? "◉" : "○";
-      else if (kind !== "button") td.textContent = value;
+      else if (kind !== "button") td.textContent = formatValue(value, data && data.style && data.style.format);
     }
   };
   // 繰り返す見出し行は thead に置くと、各ページの先頭に出る
@@ -570,6 +645,11 @@ $("palette").append(...PALETTE.map((color) => {
 $("font").onchange = () => style("font", $("font").value);
 $("size").onchange = () => style("size", Number($("size").value));
 $("align").onchange = () => style("align", $("align").value);
+$("format").onchange = () => style("format", $("format").value);
+$("colwidth").onclick = () => run(() => resize(1));
+$("rowheight").onclick = () => run(() => resize(0));
+$("freeze").onclick = () => freeze(true);
+$("unfreeze").onclick = () => freeze(false);
 $("color").onchange = () => style("color", $("color").value);
 $("fill").onchange = () => style("fill", $("fill").value);
 $("nocolor").onclick = () => style("color", "");

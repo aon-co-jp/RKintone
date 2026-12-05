@@ -31,9 +31,52 @@ pub enum Align {
     Right,
 }
 
+/// 数の表示形式(保存する値は変えない)。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    Integer,
+    Decimal,
+    Comma,
+    Yen,
+    Percent,
+}
+
+/// 列幅・行高(画面の点)と、上と左の固定。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Layout {
+    pub widths: BTreeMap<String, u16>,
+    pub heights: BTreeMap<u32, u16>,
+    pub freeze_rows: u8,
+    pub freeze_cols: u8,
+}
+
+impl Layout {
+    pub fn is_default(&self) -> bool {
+        *self == Layout::default()
+    }
+
+    fn check(&self) -> Result<(), Error> {
+        let column = |k: &String| k.len() == 1 && k.as_bytes()[0].is_ascii_uppercase();
+        if !self.widths.iter().all(|(k, w)| column(k) && (20..=600).contains(w)) {
+            return Err(invalid("column width must be 20 to 600 for columns A to Z"));
+        }
+        if !self.heights.iter().all(|(r, h)| (1..=ROWS).contains(r) && (16..=400).contains(h)) {
+            return Err(invalid("row height must be 16 to 400"));
+        }
+        if self.freeze_rows > 10 || self.freeze_cols > 5 {
+            return Err(invalid("freeze at most 10 rows and 5 columns"));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Style {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<Format>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,6 +135,8 @@ pub struct Sheet {
     /// 下の見出しの色
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Layout::is_default")]
+    pub layout: Layout,
 }
 
 /// 画面で選べる書体(CSS に任意の文字列を入れさせない)。
@@ -170,7 +215,7 @@ impl Data {
         self.last_sheet += 1;
         let id = self.last_sheet;
         let order = self.sheets.values().map(|s| s.order + 1).max().unwrap_or(0);
-        self.sheets.insert(id, Sheet { id, name, revision: 1, cells, order, color });
+        self.sheets.insert(id, Sheet { id, name, revision: 1, cells, order, color, layout: Layout::default() });
         Ok(id)
     }
 
@@ -195,6 +240,12 @@ impl Data {
         Ok(())
     }
 
+    pub fn layout_sheet(&mut self, id: u64, layout: Layout) -> Result<(), Error> {
+        layout.check()?;
+        self.sheets.get_mut(&id).ok_or_else(missing)?.layout = layout;
+        Ok(())
+    }
+
     /// 見出しを左から `to` 番目(0始まり)へ動かす。
     pub fn move_sheet(&mut self, id: u64, to: usize) -> Result<(), Error> {
         self.sheet(id)?;
@@ -211,8 +262,10 @@ impl Data {
     pub fn copy_sheet(&mut self, id: u64, name: String) -> Result<u64, Error> {
         check_name(&name)?;
         let source = self.sheet(id)?;
-        let (cells, color) = (source.cells.clone(), source.color.clone());
-        self.add_sheet(name, cells, color)
+        let (cells, color, layout) = (source.cells.clone(), source.color.clone(), source.layout.clone());
+        let copy = self.add_sheet(name, cells, color)?;
+        self.layout_sheet(copy, layout)?;
+        Ok(copy)
     }
 
     pub fn delete_sheet(&mut self, id: u64) -> Result<(), Error> {
