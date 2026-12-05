@@ -296,3 +296,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限、表のグラフ、ホームページビルダーのさらなる強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and sheet charts in RKintone, plus further website builder work. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 表のグラフ / Charts in sheets
+
+**日本語**
+- 左の列が項目名、右が数の範囲を選んで「グラフ」を押すと、棒・折れ線・円グラフを表示し、SVG 画像で保存できます。1行目が文字なら系列名になります(系列は8つまで)。円は最初の系列の正の値だけです。
+- グラフは表に保存されず、印刷や Excel にも含まれません。
+- 確認: 試験(単体5件・API14件・数式とグラフのデータ)と、ブラウザで3種類の描画、円の割合の合計100%、SVG 保存、CSP 違反なし。
+
+**English**
+- Select a range with labels on the left and numbers to the right and press "Chart" for bar, line or pie, saveable as SVG. A text first row names the series (up to 8). Pie uses the positive values of the first series.
+- Charts are not stored in the sheet and are not part of printing or Excel files.
+- Verified: tests (5 unit, 14 API, formula and chart data) and in a browser all three types, pie percentages summing to 100%, SVG save, no CSP violations.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限、ホームページビルダーのさらなる強化、pl2pl と RKintone の連携です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions in RKintone, further website builder work, and pl2pl-RKintone integration. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.

@@ -63,6 +63,7 @@
   <button type="button" id="freeze" title="選んだマスの上の行と左の列を固定">固定 / Freeze</button><button type="button" id="unfreeze">固定解除 / Unfreeze</button>
   | <button type="button" id="merge">セル結合 / Merge</button><button type="button" id="unmerge">結合解除 / Unmerge</button>
   | <button type="button" id="addrule" title="範囲を選んで押す / Select cells first">条件付き書式 / Highlight if</button><button type="button" id="clearrules">条件を消す / Clear rules</button>
+  | <button type="button" id="chart" title="項目名と数の範囲を選んで押す / Select labels and numbers">グラフ / Chart</button>
   | <button type="button" id="filter" title="見出しのマスを選んで押す / Select a heading cell first">フィルター / Filter</button><button type="button" id="unfilter">解除 / Clear</button>
 </div>
 <div class="bar">
@@ -118,6 +119,11 @@
 </form></dialog>
 <dialog id="player"><button type="button" id="closeplayer">閉じる / Close</button><div id="playerbody"></div></dialog>
 <div id="printarea"></div>
+<dialog id="chartdialog">
+  <p><select id="charttype"><option value="bar">棒 / Bar</option><option value="line">折れ線 / Line</option><option value="pie">円 / Pie</option></select>
+  <button type="button" id="chartsave">画像(SVG)を保存 / Save SVG</button> <button type="button" id="chartclose">閉じる / Close</button></p>
+  <div id="chartbody"></div>
+</dialog>
 <script src="/formula.js"></script>
 <script src="/zip.js"></script>
 <script src="/video.js"></script>
@@ -126,5 +132,6 @@
 <script src="/mediacore.js"></script>
 <script src="/media.js"></script>
 <script src="/gen.js"></script>
+<script src="/chart.js"></script>
 </body>
 </html>
