@@ -604,6 +604,7 @@ pub fn router(config: Config) -> Router {
         .route("/site.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/site.js").into()) }))
         .route("/sitecore.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sitecore.js").into()) }))
         .route("/site.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/site.css").into()) }))
+        .route("/chart.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/chart.js").into()) }))
         .route("/sheet", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/sheet.html").into()) }))
         .route("/sheet.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/sheet.css").into()) }))
         .route("/sheet.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sheet.js").into()) }))

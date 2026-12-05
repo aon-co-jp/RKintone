@@ -38,3 +38,4 @@ dialog label { display: block; margin: 4px 0; }
   #printarea { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 #table td.covered { display: none; }
+#chartbody svg { max-width: 100%; height: auto; }

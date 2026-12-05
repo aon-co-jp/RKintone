@@ -58,3 +58,12 @@ for (const [url, expected] of [
   ["https://www.youtube.com/watch?v=short", null], ["text", null],
 ]) assert.strictEqual(found(url), expected, url);
 console.log("formula tests passed");
+
+const charts = {};
+vm.createContext(charts);
+vm.runInContext(fs.readFileSync(__dirname + "/../src/web/chart.js", "utf8") + "\nthis.data = chartData;", charts);
+const got = JSON.parse(JSON.stringify(charts.data([["月", "売上", "メモ"], ["1月", "¥1,200", "a"], ["2月", "", "b"], ["3月", "-50", ""], ["", "", ""]])));
+assert.deepStrictEqual(got, { labels: ["1月", "3月"], series: [{ name: "売上", values: [1200, -50] }] });
+assert.strictEqual(charts.data([["a", "b"]]), null);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(charts.data([["5"], ["7"]]))), { labels: ["1", "2"], series: [{ name: "系列1", values: [5, 7] }] });
+console.log("chart tests passed");
