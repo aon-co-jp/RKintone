@@ -99,3 +99,21 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 13:00。次は aruaru-db の `NULL` と `SUM`、VBA の `On Error`、RKintone の利用者の権限です。本番の aruaru-db の入れ替えは利用者の許可があるまで行わないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映をしてください。返答は日本語のみです。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo` and `aruaru-db`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 13:00. Next: `NULL` and `SUM` in aruaru-db, `On Error` in VBA, per-user permissions in RKintone. Do not swap the production aruaru-db without the user's permission. Verify before claiming done, no secrets, no new REST, update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push and update the VPS. Reply in Japanese.
+
+## 表(マス目)の画面 / Spreadsheet (`/sheet`)
+
+**日本語 — できること**
+- 罫線を引く前から薄いマス目の線が見える表(A〜Z列、200行)。線の表示の切り替え。
+- ドラッグ、`Shift`+クリック、`Shift`+矢印、`Ctrl`+矢印、`Ctrl+A` の選択。入力、`F2`、タブ区切りの貼り付けと写し。
+- 罫線: 格子・外枠・内側・上下左右・消去、細線・太線・二重線・破線・点線、色。`Ctrl+Shift+&`(外枠)、`Ctrl+Shift+_`(消去)。
+- 書式: フォント8種、文字の大きさ、太字・斜体・下線、配置、文字色、塗り、よく使う色。元に戻す・やり直し。
+- 部品: チェックボックス、ラジオボタン、スライダー、ボタン(指定のマスに数を足す)、1行目を見出しにしたフォーム入力。
+- 計算式: `+ - * /`、かっこ、セル参照、`SUM` `AVERAGE` `MIN` `MAX` `COUNT`。
+- 下の見出し: 追加、切り替え、名前変更、複製、削除、色、並べ替え。
+- 印刷設定: 範囲、用紙、向き、余白、拡大縮小、幅合わせ、線・行列番号、白黒、左右中央、繰り返し見出し行、改ページ、ヘッダー・フッター、画面で確認。
+
+**まだ無いもの**: 結合、列幅・行高の変更、行や列の挿入と削除、固定、並べ替え・フィルター、条件付き書式、表示形式(通貨・日付など)、上記以外の関数、別の表の参照、グラフ、ピボット、画像・図形、コメント、入力規則、保護、マクロ、`.xlsx` の読み書き、同時編集の反映、`Z` より右の列。Excel と同じではありません。
+
+**English — what works**: a grid with visible gridlines (columns A-Z, 200 rows); mouse and keyboard selection; borders (all, outer, inner, each side, clear; five line styles; color); fonts, sizes, bold/italic/underline, alignment, text and fill colors; undo/redo; checkbox, radio, slider, add-a-number button and a data entry form; formulas with `+ - * /`, references, `SUM AVERAGE MIN MAX COUNT`; bottom sheet tabs (add, switch, rename, duplicate, delete, color, reorder); print settings (range, paper, orientation, margins, scale, fit width, gridlines, headings, black and white, centering, repeated rows, page breaks, header/footer, preview).
+
+**Not yet**: merged cells, column width and row height, inserting or deleting rows and columns, freeze panes, sort and filter, conditional formatting, number formats, other functions, cross-sheet references, charts, pivot tables, images and shapes, comments, validation, protection, macros, `.xlsx` import/export, live collaboration, columns beyond Z. This is not equivalent to Excel.

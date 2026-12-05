@@ -95,3 +95,53 @@ async fn csv_is_all_or_nothing_and_safe_for_spreadsheets() {
     let (_, out) = call(&app, "Records/Export", json!({ "app": 1 })).await;
     assert_eq!(out["csv"], "title,price,due,state\r\n\"a,\"\"b\"\"\",-5,,\r\n'=1+1,,,\r\n");
 }
+
+#[tokio::test]
+async fn sheet_cells_borders_and_controls_are_checked() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    assert_eq!(call(&app, "Sheets/Create", json!({ "name": "表" })).await.1, json!({ "sheet": 1 }));
+    let update = |revision: u64, cells: Value| call(&app, "Sheets/Update", json!({ "sheet": 1, "revision": revision, "cells": cells }));
+    let good = json!({
+        "A1": { "value": "x", "style": { "font": "Meiryo", "size": 14, "bold": true, "top": { "line": "double", "color": "#ff0000" } } },
+        "Z200": { "control": { "type": "slider", "min": 0, "max": 10, "step": 1 } },
+        "B2": { "control": { "type": "button", "label": "+1", "target": "A1", "amount": 1 } }
+    });
+    assert_eq!(update(1, good).await.1, json!({ "revision": 2 }));
+    assert_eq!(update(1, json!({})).await.0, 409);
+    for bad in [
+        json!({ "A201": { "value": "x" } }),
+        json!({ "AA1": { "value": "x" } }),
+        json!({ "A01": { "value": "x" } }),
+        json!({ "A1": { "style": { "font": "x;background:url(//e)" } } }),
+        json!({ "A1": { "style": { "color": "red" } } }),
+        json!({ "A1": { "style": { "size": 200 } } }),
+        json!({ "A1": { "control": { "type": "slider", "min": 1, "max": 1, "step": 1 } } }),
+        json!({ "A1": { "control": { "type": "script" } } }),
+    ] {
+        assert_eq!(update(2, bad.clone()).await.0, 400, "{bad}");
+    }
+    assert_eq!(update(2, json!({ "A1": null })).await.1, json!({ "revision": 3 }));
+    let (_, got) = call(&app, "Sheets/Get", json!({ "sheet": 1 })).await;
+    assert!(got["cells"]["A1"].is_null());
+    assert_eq!(got["cells"]["Z200"]["control"]["type"], "slider");
+    assert_eq!(call(&app, "Sheets/Delete", json!({ "sheet": 1 })).await.0, 200);
+}
+
+#[tokio::test]
+async fn sheet_tabs_can_be_renamed_moved_copied_and_colored() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    for n in ["a", "b", "c"] {
+        call(&app, "Sheets/Create", json!({ "name": n })).await;
+    }
+    call(&app, "Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": { "A1": { "value": "x" } } })).await;
+    assert_eq!(call(&app, "Sheets/Move", json!({ "sheet": 3, "to": 0 })).await.0, 200);
+    assert_eq!(call(&app, "Sheets/Rename", json!({ "sheet": 2, "name": " " })).await.0, 400);
+    assert_eq!(call(&app, "Sheets/Rename", json!({ "sheet": 2, "name": "B" })).await.0, 200);
+    assert_eq!(call(&app, "Sheets/Color", json!({ "sheet": 2, "color": "red" })).await.0, 400);
+    assert_eq!(call(&app, "Sheets/Color", json!({ "sheet": 2, "color": "#00b050" })).await.0, 200);
+    assert_eq!(call(&app, "Sheets/Copy", json!({ "sheet": 1, "name": "a2" })).await.1, json!({ "sheet": 4 }));
+    assert_eq!(call(&app, "Sheets/Get", json!({ "sheet": 4 })).await.1["cells"]["A1"]["value"], "x");
+    let (_, list) = call(&app, "Sheets/List", json!({})).await;
+    let names: Vec<&str> = list["sheets"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["c", "a", "B", "a2"]);
+}
