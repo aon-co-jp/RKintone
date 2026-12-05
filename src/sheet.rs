@@ -53,6 +53,9 @@ pub struct Layout {
     /// 印刷範囲の初期値(例 `A1:E26`)
     #[serde(skip_serializing_if = "String::is_empty")]
     pub print: String,
+    /// 結合したマス(例 `A1:C2`)。重ならない。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub merges: Vec<String>,
 }
 
 impl Layout {
@@ -70,6 +73,17 @@ impl Layout {
         }
         if !self.print.is_empty() && !self.print.split_once(':').is_some_and(|(a, b)| is_address(a) && is_address(b)) {
             return Err(invalid("print range must look like A1:E26"));
+        }
+        if self.merges.len() > 200 {
+            return Err(invalid("at most 200 merged ranges"));
+        }
+        let mut areas: Vec<[u32; 4]> = Vec::new();
+        for text in &self.merges {
+            let area = area(text).ok_or_else(|| invalid("a merged range must look like A1:C2 and cover two cells or more"))?;
+            if areas.iter().any(|a| a[0] <= area[1] && area[0] <= a[1] && a[2] <= area[3] && area[2] <= a[3]) {
+                return Err(invalid("merged ranges must not overlap"));
+            }
+            areas.push(area);
         }
         if self.freeze_rows > 10 || self.freeze_cols > 5 {
             return Err(invalid("freeze at most 10 rows and 5 columns"));
@@ -221,6 +235,14 @@ fn is_address(s: &str) -> bool {
         && !row.starts_with('0')
         && row.bytes().all(|b| b.is_ascii_digit())
         && row.parse::<u32>().is_ok_and(|r| (1..=ROWS).contains(&r))
+}
+
+/// `A1:C2` を [上の行, 下の行, 左の列, 右の列] にする。左上から右下の順で、2マス以上。
+fn area(text: &str) -> Option<[u32; 4]> {
+    let (a, b) = text.split_once(':')?;
+    let cell = |s: &str| is_address(s).then(|| (s[1..].parse::<u32>().unwrap_or(0), u32::from(s.as_bytes()[0])));
+    let ((r1, c1), (r2, c2)) = (cell(a)?, cell(b)?);
+    (r1 <= r2 && c1 <= c2 && a != b).then_some([r1, r2, c1, c2])
 }
 
 fn is_color(s: &str) -> bool {
