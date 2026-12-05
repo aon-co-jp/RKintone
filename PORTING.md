@@ -35,3 +35,19 @@
 **日本語**: `rkintone.Records/Import`(`{"app":1,"csv":"title,price\nA,1\n"}`、1行目は項目コード。1行でも誤りがあれば何も登録しません。本文は 64 KiB まで)と `rkintone.Records/Export`(`{"app":1}`)。書き出しでは、`=`・`+`・`-`・`@` で始まる文字の項目の前に `'` を付けます(表計算ソフトで式にならないようにするため。読み込み直すと `'` が残ります)。`RKINTONE_READ_TOKEN` は読むだけの呼び出しに使えます(`RKINTONE_TOKEN` も必要)。利用者ごとの権限はまだありません。
 
 **English**: `rkintone.Records/Import` (the first line holds field codes; nothing is added if any row is invalid; 64 KiB body) and `rkintone.Records/Export`. Export prefixes `'` to text values starting with `=`, `+`, `-` or `@` so spreadsheets do not run them as formulas (the `'` stays when re-imported). `RKINTONE_READ_TOKEN` allows read-only calls (requires `RKINTONE_TOKEN`). There are still no per-user permissions.
+
+## 2026-12-05 RKintone: 画面から CSV を保存・読み込み / CSV download and import from the web page
+
+**日本語**
+- RKintone の画面に「CSV を保存」と「CSV を読み込む」を追加した。保存する CSV は表計算ソフト向けに BOM を付ける。読み込みは UTF-8 のみで、1行でも誤りがあれば何も登録しない(本文は約64KiBまで)。
+- 手元のブラウザで確認: 読み込み2件、誤りの行の拒否、Shift_JIS の拒否、保存内容と BOM、CSP 違反なし。`cargo test` 4件成功。
+- 未確認: 実際のファイル保存(保存の操作は試験用に差し替えて内容だけ確認)、Excel での表示。利用者ごとの権限は未実装。
+
+**English**
+- Added "Download CSV" and "Import CSV" to the RKintone web page. Downloads start with a BOM for spreadsheet software. Imports must be UTF-8 and add nothing if any row is wrong (body limit about 64 KiB).
+- Checked in a local browser: two rows imported, a bad row rejected, Shift_JIS rejected, exported content and BOM, no CSP violations. `cargo test`: 4 passed.
+- Not verified: an actual file save (the click was intercepted to inspect the content) and display in Excel. Per-user permissions are not implemented.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 13:00。次は aruaru-db の `NULL` と `SUM`、VBA の `On Error`、RKintone の利用者の権限です。本番の aruaru-db の入れ替えは利用者の許可があるまで行わないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映をしてください。返答は日本語のみです。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo` and `aruaru-db`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 13:00. Next: `NULL` and `SUM` in aruaru-db, `On Error` in VBA, per-user permissions in RKintone. Do not swap the production aruaru-db without the user's permission. Verify before claiming done, no secrets, no new REST, update README, CLAUDE, PORTING and POLICY in Japanese and English, commit, push and update the VPS. Reply in Japanese.

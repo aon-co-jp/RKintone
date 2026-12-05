@@ -25,6 +25,11 @@ price,金額,number</textarea></p>
   <h2 id="appname"></h2>
   <table border="1"><thead></thead><tbody></tbody></table>
   <form id="add"><div id="inputs"></div><button>レコードを追加 / Add record</button></form>
+  <h3>CSV</h3>
+  <p><button type="button" id="export">CSV を保存 / Download CSV</button></p>
+  <p>CSV を読み込む(1行目は項目コード。1行でも誤りがあれば何も登録しません。約64KiBまで)<br>
+     Import CSV (first line: field codes. Nothing is added if any row is wrong. Up to about 64 KiB):
+     <input id="import" type="file" accept=".csv,text/csv"></p>
 </section>
 <script src="/app.js"></script>
 </body>
