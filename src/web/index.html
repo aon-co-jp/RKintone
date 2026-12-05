@@ -38,6 +38,20 @@ price,金額,number</textarea></p>
      <input id="import" type="file" accept=".csv,text/csv"></p>
 </section>
 <p><button type="button" id="prunemedia">未使用の写真・動画を削除 / Remove unused media</button></p>
+<h2>kintone との相互変換 / Convert from and to kintone</h2>
+<h3>URL で / By URL</h3>
+<p>アプリの URL: <input id="kurl" size="45" placeholder="https://example.cybozu.com/k/123/"><br>
+API トークン: <input id="ktoken" type="password" autocomplete="off" size="45">(保存しません / not stored)<br>
+アプリ名(空欄可): <input id="kname"></p>
+<p><button type="button" id="kpull">kintone から取り込む / Import from kintone</button>
+<button type="button" id="kpush">開いているアプリのレコードを kintone へ追加 / Send records to kintone</button></p>
+<h3>ファイルで / By files</h3>
+<p>フィールド定義の JSON(`/k/v1/app/form/fields.json` の応答): <input id="kfields" type="file" accept=".json"><br>
+レコード(任意。JSON か、kintone から書き出した CSV。UTF-8): <input id="krecords" type="file" accept=".json,.csv"></p>
+<p><button type="button" id="kimport">ファイルから取り込む / Import files</button>
+<button type="button" id="kexport">開いているアプリを kintone 用に書き出す(ZIP)/ Export for kintone</button></p>
+<p id="kwarnings"></p>
+
 <h2>インポートとエクスポート / Import and export</h2>
 <p><button type="button" id="exportall">全部を書き出す / Export everything</button>
 <button type="button" id="exportapp">開いているアプリを書き出す / Export this app</button></p>
@@ -49,6 +63,7 @@ price,金額,number</textarea></p>
 <script src="/video.js"></script>
 <script src="/app.js"></script>
 <script src="/mediacore.js"></script>
+<script src="/kintone.js"></script>
 <script src="/gen.js"></script>
 </body>
 </html>

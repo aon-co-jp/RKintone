@@ -4,6 +4,7 @@ pub mod apps;
 pub mod calc;
 pub mod csv;
 pub mod generate;
+pub mod kintone;
 pub mod media;
 pub mod package;
 pub mod sheet;
@@ -192,6 +193,34 @@ struct MediaId {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct KintoneImport {
+    name: String,
+    definition: Value,
+    #[serde(default)]
+    records: Option<Value>,
+    #[serde(default)]
+    csv: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KintonePull {
+    url: String,
+    token: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KintonePush {
+    app: u64,
+    url: String,
+    token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ImportRecords {
     app: u64,
     csv: String,
@@ -297,6 +326,33 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
                 Ok(())
             })
             .map(|()| json!({ "added": rows.len() }))
+        }
+        "rkintone.Kintone/Import" => {
+            let q: KintoneImport = parse(body)?;
+            let records = match (&q.records, &q.csv) {
+                (Some(_), Some(_)) => return Err(invalid("give records or csv, not both")),
+                (Some(r), None) => kintone::api_records(r)?,
+                (None, Some(c)) => kintone::csv_records(c)?,
+                (None, None) => Vec::new(),
+            };
+            let imported = kintone::convert(&q.definition, &records)?;
+            store.write(|d| d.add_imported(q.name, imported))
+        }
+        "rkintone.Kintone/Export" => {
+            let q: AppId = parse(body)?;
+            store.read(|d| {
+                let app = d.app(q.app)?;
+                let (definition, records, warnings) = kintone::export(app);
+                Ok(json!({ "definition": definition, "records": records, "csv": csv::export(app), "warnings": warnings }))
+            })
+        }
+        "rkintone.Kintone/Pull" => {
+            let q: KintonePull = parse(body)?;
+            store.kintone_pull(&q.url, &q.token, q.name, &kintone::network)
+        }
+        "rkintone.Kintone/Push" => {
+            let q: KintonePush = parse(body)?;
+            store.kintone_push(q.app, &q.url, &q.token, &kintone::network)
         }
         "rkintone.AppTemplates/List" => {
             let Empty {} = parse(body)?;
@@ -424,12 +480,13 @@ fn fail(e: Error) -> Response {
         "not_found" => StatusCode::NOT_FOUND,
         "aborted" => StatusCode::CONFLICT,
         "unimplemented" => StatusCode::NOT_IMPLEMENTED,
+        "unavailable" => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 13] = ["rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 14] = ["rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 fn same(given: &str, token: &str) -> bool {
@@ -468,7 +525,7 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
         return fail(e);
     }
     let limit = match name.as_str() {
-        "rkintone.Data/Import" => IMPORT_LIMIT,
+        "rkintone.Data/Import" | "rkintone.Kintone/Import" => IMPORT_LIMIT,
         "rkintone.Media/Append" => media::APPEND_LIMIT,
         _ => BODY_LIMIT,
     };
@@ -497,6 +554,7 @@ pub fn router(config: Config) -> Router {
         .route("/media.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/media.css").into()) }))
         .route("/mediacore.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/mediacore.js").into()) }))
         .route("/media.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/media.js").into()) }))
+        .route("/kintone.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/kintone.js").into()) }))
         .route("/gen.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/gen.js").into()) }))
         .route("/{service}/{method}", post(rpc))
         .layer(DefaultBodyLimit::max(IMPORT_LIMIT))
