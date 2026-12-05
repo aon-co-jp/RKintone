@@ -37,3 +37,4 @@ dialog label { display: block; margin: 4px 0; }
   body > :not(#printarea) { display: none !important; }
   #printarea { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+#table td.covered { display: none; }

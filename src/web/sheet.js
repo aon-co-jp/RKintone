@@ -74,7 +74,20 @@ function undo() { const e = undoStack.pop(); if (e) { redoStack.push(e); apply(e
 function redo() { const e = redoStack.pop(); if (e) { undoStack.push(e); apply(e.after, e.now); } }
 
 // ── 範囲と書式 ──
-const bounds = () => ({ r1: Math.min(anchor[0], cursor[0]), r2: Math.max(anchor[0], cursor[0]), c1: Math.min(anchor[1], cursor[1]), c2: Math.max(anchor[1], cursor[1]) });
+// 選んだ範囲。結合したマスにかかるときは、そのマス全体まで広げる(行や列を丸ごと選んだときは広げない)
+function bounds() {
+  const b = { r1: Math.min(anchor[0], cursor[0]), r2: Math.max(anchor[0], cursor[0]), c1: Math.min(anchor[1], cursor[1]), c2: Math.max(anchor[1], cursor[1]) };
+  if (filter || (b.r1 === 0 && b.r2 === ROWS - 1) || (b.c1 === 0 && b.c2 === COLS - 1)) return b;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const m of merges()) {
+      if (!touches(m, b) || (m.r1 >= b.r1 && m.r2 <= b.r2 && m.c1 >= b.c1 && m.c2 <= b.c2)) continue;
+      Object.assign(b, { r1: Math.min(b.r1, m.r1), r2: Math.max(b.r2, m.r2), c1: Math.min(b.c1, m.c1), c2: Math.max(b.c2, m.c2) });
+      grew = true;
+    }
+  }
+  return b;
+}
 function selected() {
   const { r1, r2, c1, c2 } = bounds(), list = [];
   for (let r = r1; r <= r2; r++) if (!hidden.has(r)) for (let c = c1; c <= c2; c++) list.push(name(r, c));
@@ -145,7 +158,7 @@ function structure(axis, sign) {
 }
 function newLayout() {
   const l = clone(sheet.layout) || {};
-  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "" };
+  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [] };
 }
 // 挿入・削除に合わせて、列幅か行高の番号をずらす
 function shiftLayout(axis, at, count) {
@@ -157,6 +170,7 @@ function shiftLayout(axis, at, count) {
     if (i < (axis === 0 ? ROWS : COLS)) out[axis === 0 ? i + 1 : String.fromCharCode(65 + i)] = size;
   }
   if (axis === 0) layout.heights = out; else layout.widths = out;
+  layout.merges = layout.merges.map((m) => shiftReferences("=" + m, axis, at, count).slice(1)).filter((m) => { const [a, b] = m.split(":"); return !m.includes("#") && a !== b; });
   if (layout.print) { const moved = shiftReferences("=" + layout.print, axis, at, count).slice(1); layout.print = moved.includes("#") ? "" : moved; }
   return layout;
 }
@@ -178,8 +192,54 @@ function freeze(on) {
   layout.freeze_rows = on ? cursor[0] : 0; layout.freeze_cols = on ? cursor[1] : 0;
   change({}, layout);
 }
+// ── セルの結合 ──
+function merges() {
+  return ((sheet && sheet.layout && sheet.layout.merges) || []).map((text) => {
+    const [a, b] = text.split(":").map(position);
+    return { text, r1: a[0], r2: b[0], c1: a[1], c2: b[1] };
+  });
+}
+const mergeAt = (r, c) => merges().find((m) => r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2);
+const touches = (a, b) => a.r1 <= b.r2 && b.r1 <= a.r2 && a.c1 <= b.c2 && b.c1 <= a.c2;
+function mergedInside() {
+  const b = bounds(), found = merges().some((m) => touches(m, b));
+  if (found) say("結合したマスを含むので、先に結合を解除してください / Unmerge the cells first");
+  return found;
+}
+function merge() {
+  if (!needSheet() || filtering()) return;
+  const b = bounds(), first = name(b.r1, b.c1), last = name(b.r2, b.c2);
+  if (first === last) return say("結合するマスを2つ以上選んでください / Select two or more cells");
+  const lost = selected().filter((a) => a !== first && get(a) && (get(a).value || get(a).control));
+  if (lost.length && !confirm("左上のマス以外の " + lost.length + " マスの中身は消えます。結合しますか。 / Only the top-left content is kept. Merge?")) return;
+  const next = {};
+  for (const a of lost) { next[a] = draft(a); next[a].value = ""; delete next[a].control; }
+  const layout = newLayout();
+  layout.merges = [...merges().filter((m) => !touches(m, b)).map((m) => m.text), first + ":" + last];
+  anchor = [b.r1, b.c1]; cursor = [b.r1, b.c1];
+  change(next, layout);
+}
+function unmerge() {
+  if (!needSheet()) return;
+  const b = bounds(), layout = newLayout();
+  const kept = merges().filter((m) => !touches(m, b)).map((m) => m.text);
+  if (kept.length === layout.merges.length) return say("結合したマスがありません / No merged cells here");
+  layout.merges = kept;
+  change({}, layout);
+}
+// 絞り込み中は行が隠れるので、結合しないで表示する
+function spread() {
+  for (const row of tds) for (const td of row) { if (td.colSpan > 1) td.colSpan = 1; if (td.rowSpan > 1) td.rowSpan = 1; td.classList.remove("covered"); }
+  if (filter) return;
+  for (const m of merges()) {
+    for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) tds[r][c].classList.add("covered");
+    const td = tds[m.r1][m.c1];
+    td.classList.remove("covered"); td.colSpan = m.c2 - m.c1 + 1; td.rowSpan = m.r2 - m.r1 + 1;
+  }
+}
 // 列幅・行高と固定。固定の位置は、描いたあとの実際の大きさから決める
 function arrange() {
+  spread();
   const layout = (sheet && sheet.layout) || {}, widths = layout.widths || {}, heights = layout.heights || {};
   const table = $("table"), head = table.tHead.rows[0], rows = table.tBodies[0].rows;
   for (let c = 0; c < COLS; c++) {
@@ -223,6 +283,7 @@ function placed(source, r, c, delta) {
 function sortRows(direction) {
   if (!needSheet() || filtering()) return;
   const { r1, r2, c1, c2 } = bounds();
+  if (mergedInside()) return;
   if (r1 === r2) return say("並べ替える行を2行以上選んでください(見出しは含めない)/ Select two or more rows, without the heading");
   const key = Math.max(c1, Math.min(c2, anchor[1]));
   const rows = [];
@@ -241,7 +302,7 @@ function sortRows(direction) {
   change(next);
 }
 function fillDown() {
-  if (!needSheet() || filtering()) return;
+  if (!needSheet() || filtering() || mergedInside()) return;
   const { r1, r2, c1, c2 } = bounds(), next = {};
   for (let r = r1 + 1; r <= r2; r++) for (let c = c1; c <= c2; c++) next[name(r, c)] = placed(get(name(r1, c)), r, c, r - r1);
   change(next);
@@ -337,7 +398,9 @@ function highlight() {
     tds[r][c].classList.toggle("active", r === cursor[0] && c === cursor[1]);
   }
   const data = sheet && get(name(...cursor)), s = (data && data.style) || {};
-  $("address").textContent = r1 === r2 && c1 === c2 ? name(...cursor) : name(r1, c1) + ":" + name(r2, c2);
+  const whole = mergeAt(...cursor);
+  const single = (r1 === r2 && c1 === c2) || (whole && whole.r1 === r1 && whole.r2 === r2 && whole.c1 === c1 && whole.c2 === c2);
+  $("address").textContent = single ? name(...cursor) : name(r1, c1) + ":" + name(r2, c2);
   $("formula").value = (data && data.value) || "";
   $("font").value = s.font || ""; $("size").value = s.size || ""; $("align").value = s.align || ""; $("format").value = s.format || "";
   for (const k of ["bold", "italic", "underline"]) $(k).setAttribute("aria-pressed", String(Boolean(s[k])));
@@ -348,6 +411,8 @@ function select(r, c, extend) {
   const step = r < cursor[0] ? -1 : 1;
   while (hidden.has(r)) r += step;
   cursor = [Math.max(0, Math.min(ROWS - 1, r)), Math.max(0, Math.min(COLS - 1, c))];
+  const merged = !filter && mergeAt(...cursor);
+  if (merged) cursor = [merged.r1, merged.c1];
   if (!extend) anchor = [...cursor];
   highlight();
   tds[cursor[0]][cursor[1]].scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -416,7 +481,12 @@ $("wrap").addEventListener("keydown", (e) => {
   if (move) {
     const extend = e.shiftKey && key.startsWith("arrow");
     if (mod) select(move[0] ? (move[0] < 0 ? 0 : ROWS - 1) : cursor[0], move[1] ? (move[1] < 0 ? 0 : COLS - 1) : cursor[1], extend);
-    else select(cursor[0] + move[0], cursor[1] + move[1], extend);
+    else {
+      // 結合したマスからは、その外側へ出る
+      const m = !filter && mergeAt(...cursor);
+      const r = m && move[0] ? (move[0] > 0 ? m.r2 : m.r1) : cursor[0], c = m && move[1] ? (move[1] > 0 ? m.c2 : m.c1) : cursor[1];
+      select(r + move[0], c + move[1], extend);
+    }
   } else if (mod && key === "&") borders("outer");
   else if (mod && key === "_") borders("none");
   else if (mod && key === "z") undo();
@@ -450,7 +520,8 @@ $("wrap").addEventListener("paste", (e) => {
   if (filtering()) return;
   const { r1, c1 } = bounds(), next = {};
   e.clipboardData.getData("text/plain").replace(/\r?\n$/, "").split(/\r?\n/).forEach((line, i) => line.split("\t").forEach((value, j) => {
-    if (r1 + i < ROWS && c1 + j < COLS) { const a = name(r1 + i, c1 + j); next[a] = draft(a); next[a].value = value; }
+    const m = mergeAt(r1 + i, c1 + j);
+    if (r1 + i < ROWS && c1 + j < COLS && (!m || (m.r1 === r1 + i && m.c1 === c1 + j))) { const a = name(r1 + i, c1 + j); next[a] = draft(a); next[a].value = value; }
   }));
   change(next);
 });
@@ -552,8 +623,12 @@ function buildPrint(s) {
     if (section === tbody && breaks.has(r + 1)) tr.className = "pagebreak";
     if (s.headings) { const th = document.createElement("th"); th.textContent = r + 1; tr.append(th); }
     for (let c = c1; c <= c2; c++) {
+      // 結合は、印刷範囲の中に左上があるものだけ。はみ出す分は切る
+      const m = !hidden.size && mergeAt(r, c), joined = m && m.r1 >= r1 && m.c1 >= c1;
+      if (joined && (m.r1 !== r || m.c1 !== c)) continue;
       const a = name(r, c), td = tr.insertCell(), data = get(a), value = display(a);
       decorate(td, (data && data.style) || {}, value);
+      if (joined) { td.colSpan = Math.min(m.c2, c2) - c + 1; td.rowSpan = Math.min(m.r2, r2) - r + 1; }
       const kind = data && data.control && data.control.type;
       if (kind === "checkbox") td.textContent = value === "TRUE" ? "☑" : "☐";
       else if (kind === "radio") td.textContent = value === "TRUE" ? "◉" : "○";
@@ -689,6 +764,8 @@ $("format").onchange = () => style("format", $("format").value);
 $("colwidth").onclick = () => run(() => resize(1));
 $("rowheight").onclick = () => run(() => resize(0));
 $("freeze").onclick = () => freeze(true);
+$("merge").onclick = merge;
+$("unmerge").onclick = unmerge;
 $("unfreeze").onclick = () => freeze(false);
 $("color").onchange = () => style("color", $("color").value);
 $("fill").onchange = () => style("fill", $("fill").value);

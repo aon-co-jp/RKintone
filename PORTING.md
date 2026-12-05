@@ -210,3 +210,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限・表のセル結合です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and merged cells in RKintone. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 表のセル結合 / Merged cells in sheets
+
+**日本語**
+- 表に「セル結合」「結合解除」を追加しました。左上以外の中身は確認してから消します。元に戻せます。
+- 行や列の挿入・削除で結合範囲も移動します。矢印キーは結合の外へ出ます。印刷と Excel(.xlsx)の読み書きにも反映します。
+- 結合を含む範囲の並べ替えと下へコピーはできません。絞り込み中は結合せずに表示します。**コード出力(HTML など)には結合は反映されません**。
+- 確認: API13件・単体5件・数式の試験と、ブラウザでの結合・移動・挿入・元に戻す・再読み込み・印刷用の表・xlsx の書き出しと読み戻し。本物の Excel では未確認です。
+
+**English**
+- Added Merge and Unmerge to sheets. Content outside the top-left cell is cleared after confirmation; undo works.
+- Inserting or deleting rows and columns moves merges; arrow keys leave a merged cell; printing and .xlsx import/export include merges.
+- Sorting and fill-down are refused on ranges with merges; merges are not drawn while filtering. **Generated code (HTML and so on) does not include merges.**
+- Verified: 13 API tests, 5 unit tests, formula tests, and in a browser merge, navigation, insert, undo, reload, the print table and an xlsx round trip. Not checked in real Excel.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限・条件付き書式です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions and conditional formatting in RKintone. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.

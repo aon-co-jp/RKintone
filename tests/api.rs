@@ -72,6 +72,19 @@ async fn totals_are_grouped() {
 }
 
 #[tokio::test]
+async fn merged_ranges_are_checked() {
+    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let (_, made) = call(&app, "Sheets/Create", json!({ "name": "m" })).await;
+    let layout = |merges: Value| call(&app, "Sheets/Layout", json!({ "sheet": made["sheet"], "layout": { "merges": merges } }));
+    assert_eq!(layout(json!(["A1:C2", "D1:D3"])).await.0, 200);
+    for bad in [json!(["A1:A1"]), json!(["C2:A1"]), json!(["A1:B2", "B2:C3"]), json!(["A1"]), json!(["A1:A999"])] {
+        assert_eq!(layout(bad.clone()).await.0, 400, "{bad}");
+    }
+    let (_, got) = call(&app, "Sheets/Get", json!({ "sheet": made["sheet"] })).await;
+    assert_eq!(got["layout"]["merges"], json!(["A1:C2", "D1:D3"]));
+}
+
+#[tokio::test]
 async fn calls_from_elsewhere_are_refused() {
     let app = router(Config { store: Store::memory(), token: None, read_token: None });
     let body = || "{}".to_string();

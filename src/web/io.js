@@ -71,7 +71,15 @@ function readLayout(doc) {
     layout.freeze_rows = clamp(Number(pane.getAttribute("ySplit") || 0), 0, 10);
     layout.freeze_cols = clamp(Number(pane.getAttribute("xSplit") || 0), 0, 5);
   }
-  const plainLayout = !Object.keys(layout.widths).length && !Object.keys(layout.heights).length && !layout.freeze_rows && !layout.freeze_cols;
+  const merged = [];
+  for (const node of all(doc, "mergeCell")) {
+    const text = node.getAttribute("ref") || "", [a, b] = text.split(":");
+    if (!b || a === b || !isAddress(a) || !isAddress(b) || merged.length >= 200) continue;
+    const [r1, c1] = position(a), [r2, c2] = position(b);
+    if (r1 <= r2 && c1 <= c2 && !merged.some((m) => m.r1 <= r2 && r1 <= m.r2 && m.c1 <= c2 && c1 <= m.c2)) merged.push({ text, r1, r2, c1, c2 });
+  }
+  if (merged.length) layout.merges = merged.map((m) => m.text);
+  const plainLayout = !merged.length && !Object.keys(layout.widths).length && !Object.keys(layout.heights).length && !layout.freeze_rows && !layout.freeze_cols;
   return plainLayout ? null : layout;
 }
 function readStyles(doc) {
@@ -274,7 +282,11 @@ function sheetFrame(layout) {
   const widths = Object.entries(l.widths || {}).sort().map(([c, w]) => { const i = c.charCodeAt(0) - 64; return '<col min="' + i + '" max="' + i + '" width="' + Math.round(((w - 5) / 7) * 100) / 100 + '" customWidth="1"/>'; }).join("");
   return views + (widths ? "<cols>" + widths + "</cols>" : "");
 }
-// 値・式・書式・罫線・列幅・行高・固定を書き出す(フォーム部品は値だけ)
+function mergeCells(layout) {
+  const list = (layout && layout.merges) || [];
+  return list.length ? '<mergeCells count="' + list.length + '">' + list.map((m) => '<mergeCell ref="' + m + '"/>').join("") + "</mergeCells>" : "";
+}
+// 値・式・書式・罫線・列幅・行高・固定・結合を書き出す(フォーム部品は値だけ)
 function xlsxParts(title, cells, layout) {
   const escape = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const styles = styleSheet(escape), heights = (layout && layout.heights) || {};
@@ -296,7 +308,7 @@ function xlsxParts(title, cells, layout) {
     ["xl/workbook.xml", head + '<workbook xmlns="' + main + '" xmlns:r="' + rel + '"><sheets><sheet name="' + safe + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
     ["xl/_rels/workbook.xml.rels", head + '<Relationships xmlns="' + pkg + '/relationships"><Relationship Id="rId1" Type="' + rel + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + rel + '/styles" Target="styles.xml"/></Relationships>'],
     ["xl/styles.xml", head + styles.text(main)],
-    ["xl/worksheets/sheet1.xml", head + '<worksheet xmlns="' + main + '">' + sheetFrame(layout) + "<sheetData>" + body + "</sheetData></worksheet>"],
+    ["xl/worksheets/sheet1.xml", head + '<worksheet xmlns="' + main + '">' + sheetFrame(layout) + "<sheetData>" + body + "</sheetData>" + mergeCells(layout) + "</worksheet>"],
   ];
 }
 function exportXlsx() {
