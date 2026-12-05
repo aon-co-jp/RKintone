@@ -2,7 +2,7 @@
 // ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
-  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", faq: "よくある質問 / FAQ", video: "動画 / Video", contact: "お問い合わせ / Contact",
   records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
 function newBlock(kind) {
@@ -17,6 +17,7 @@ function newBlock(kind) {
   if (kind === "cards") b.items = [1, 2, 3].map((n) => ({ title: "特長 " + n, text: "説明を書きます。", media: 0, link: "" }));
   if (kind === "contact") Object.assign(b, { title: "お問い合わせ", text: "お気軽にご連絡ください。", label: "メールを送る", link: "mailto:info@example.com" });
   if (kind === "spacer") b.size = 40;
+  if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
   return b;
 }
 
@@ -47,6 +48,12 @@ const SITE_TEMPLATES = {
     page("works", "作品", [block("heading", { title: "作品" }), block("cards", {})]),
   ])],
 };
+
+// ワンクリックで切り替える配色 [名前, 主な色, 背景, 文字]
+const PALETTES = [
+  ["紺 / Navy", "#1f4e79", "#ffffff", "#222222"], ["緑 / Green", "#2f6b3c", "#ffffff", "#1f2a1f"], ["茶 / Brown", "#8a4b1f", "#fffaf4", "#3a2a1c"],
+  ["紫 / Purple", "#6a3d9a", "#ffffff", "#241a33"], ["赤 / Red", "#a8262f", "#ffffff", "#2b1b1c"], ["黒 / Dark", "#3b6ea5", "#16181c", "#e8e8e8"],
+];
 
 // ── 組み立て ──
 // h = { doc, style(要素, 指定), media(番号) → URL, href(リンク) → URL, records(番号) → 行の配列, edit(要素, ブロック, 鍵) }
@@ -110,6 +117,16 @@ function renderBlock(h, b) {
       grid.append(card);
     }
     box.append(grid);
+  } else if (b.kind === "faq") {
+    if (b.title) box.append(text("h2", "title"));
+    for (const item of b.items) {
+      // 編集画面では文字を直せるように、開いたままの形にする
+      const entry = make(h, h.editing ? "div" : "details", undefined, null, "faq");
+      const question = make(h, h.editing ? "div" : "summary", item.title, null, "question"), answer = make(h, "p", item.text, null, "pre");
+      h.edit(question, item, "title"); h.edit(answer, item, "text");
+      entry.append(question, answer);
+      box.append(entry);
+    }
   } else if (b.kind === "video") {
     if (b.video) {
       const frame = make(h, "iframe", undefined, null, "movie");
@@ -156,6 +173,7 @@ function siteStyle(theme, root) {
     r(".grid") + "{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}",
     r(".card") + "{border:1px solid #ccc;border-radius:8px;padding:12px;background:#fff;color:#222}",
     r(".scroll") + "{overflow-x:auto}", r("table") + "{border-collapse:collapse;width:100%;text-align:left}", r("th,td") + "{border:1px solid #bbb;padding:6px 10px}", r("th") + "{background:#f0f0f0;color:#222}",
+    r(".faq") + "{border-bottom:1px solid #ccc;padding:8px 0}", r(".question") + "{font-weight:bold;cursor:pointer}",
     r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
   ].join("\n");
 }

@@ -21,6 +21,8 @@ pub enum Kind {
     List,
     Table,
     Cards,
+    /// よくある質問(押すと答えが開く)
+    Faq,
     Video,
     Contact,
     /// アプリのレコードを表にする(書き出した時点の内容)

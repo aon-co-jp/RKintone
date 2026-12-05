@@ -77,11 +77,28 @@ const up = (i) => move(i, i - 1), down = (i) => move(i, i + 2);
 function duplicate(i) { change(() => { current().blocks.splice(i + 1, 0, copy(current().blocks[i])); selected = i + 1; }); }
 function erase(i) { change(() => { current().blocks.splice(i, 1); selected = -1; }); }
 
+const PHOTOS = "image/png,image/jpeg,image/gif,image/webp";
+async function place(target, b, file) {
+  const media = await upload(file);
+  if (doc === target) change(() => { b.media = media; });
+}
+// パソコンの写真をドラッグして置くと、写真の部品を作る
+async function addPhotos(files, at) {
+  const target = doc, blocks = current().blocks;
+  const accepted = [...files].filter((f) => PHOTOS.split(",").includes(f.type)).slice(0, 20);
+  if (!accepted.length) throw new Error("置けるのは写真(png・jpeg・gif・webp)です / Drop image files");
+  const added = [];
+  for (const file of accepted) added.push(Object.assign(newBlock("image"), { media: await upload(file), title: file.name.replace(/\.[^.]*$/, "").slice(0, 80) }));
+  if (doc !== target) return;
+  change(() => { selected = Math.min(at, blocks.length); blocks.splice(selected, 0, ...added); });
+}
 function dropTarget(e, at) {
-  e.ondragover = (event) => { if (dragged === null) return; event.preventDefault(); e.classList.add("over"); };
+  const files = (event) => event.dataTransfer.types.includes("Files");
+  e.ondragover = (event) => { if (dragged === null && !files(event)) return; event.preventDefault(); e.classList.add("over"); };
   e.ondragleave = () => e.classList.remove("over");
   e.ondrop = (event) => {
     event.preventDefault(); e.classList.remove("over");
+    if (files(event)) { const list = [...event.dataTransfer.files]; run(() => addPhotos(list, at)); return; }
     const item = dragged; dragged = null;
     if (typeof item === "string") insert(item, at); else if (item !== null) move(item, at);
   };
@@ -109,6 +126,7 @@ async function loadRows(app) {
 }
 const canvasHelpers = {
   doc: document,
+  editing: true,
   style: (e, values) => Object.assign(e.style, values),
   media: (e, id) => { mediaUrl(id).then((url) => { e.src = url; }, () => e.setAttribute("alt", "見つかりません / Not found")); },
   href: () => "#",
@@ -144,6 +162,12 @@ function drawCanvas() {
     };
     dropTarget(wrap, i);
     main.append(wrap);
+  });
+  // 写真がまだない場所は、押すとファイルを選べる
+  main.querySelectorAll(".b-image .hint").forEach((hint) => {
+    const i = [...main.children].indexOf(hint.closest(".wrap"));
+    hint.style.cursor = "pointer";
+    hint.onclick = () => run(async () => { const target = doc, b = current().blocks[i], file = await choose(PHOTOS); if (file) await place(target, b, file); });
   });
   const end = document.createElement("div");
   end.className = "end"; end.textContent = "ここへ部品をドラッグ / Drop blocks here";
@@ -191,7 +215,7 @@ function choose(accept) {
   e.value = ""; e.accept = accept;
   return new Promise((done) => { e.onchange = () => done(e.files[0]); e.click(); });
 }
-function photo(holder, accept = "image/png,image/jpeg,image/gif,image/webp", label = "写真 / Photo") {
+function photo(holder, accept = PHOTOS, label = "写真 / Photo") {
   const row = node("div"); row.className = "row";
   row.append(node("span", label + (holder.media ? " ✓ " : " ")), button("ファイルを選ぶ / Choose", async () => {
     const target = doc, file = await choose(accept);
@@ -210,6 +234,16 @@ function styling(b, parts) {
     row.append(input(label, b, key, "color"), button("標準に戻す / Reset", () => change(() => { b[key] = ""; })));
     parts.push(row);
   }
+}
+function faqEditor(b) {
+  const parts = b.items.map((item, i) => {
+    const box = node("fieldset"), row = node("div"); row.className = "row";
+    row.append(button("↑", () => i && change(() => b.items.splice(i - 1, 0, ...b.items.splice(i, 1)))), button("削除 / Delete", () => change(() => b.items.splice(i, 1))));
+    box.append(node("legend", "質問 " + (i + 1)), input("質問 / Question", item, "title"), input("答え / Answer", item, "text", "area"), row);
+    return box;
+  });
+  parts.push(button("質問を追加 / Add a question", () => change(() => b.items.push({ title: "新しい質問", text: "答え", media: 0, link: "" }))));
+  return parts;
 }
 function cardEditor(b) {
   const parts = b.items.map((item, i) => {
@@ -235,6 +269,7 @@ function blockPanel(b) {
   if (b.kind === "list") add(input("1行に1項目 / One per line", b, "text", "area"));
   if (b.kind === "table") add(input("1行に1行、列は | で区切る(1行目が見出し)/ Rows; columns split by |", b, "text", "area"));
   if (b.kind === "cards") add(...cardEditor(b));
+  if (b.kind === "faq") add(title(), ...faqEditor(b));
   if (b.kind === "video") {
     const url = node("input");
     url.placeholder = "YouTube / Vimeo / ニコニコ の URL";
@@ -299,7 +334,13 @@ function sitePanel() {
   const slug = node("input");
   slug.value = pageAt ? page.slug : "index"; slug.disabled = !pageAt;
   slug.onchange = () => run(() => renamePage(page, slug.value));
-  return [node("h2", "ページとデザイン / Pages and design"), name, pages, row, input("ページの題名 / Page title", page, "title"), field("ファイル名(.html)/ File name", slug),
+  const palettes = node("div"); palettes.className = "row";
+  palettes.append(node("span", "配色 / Colors: "), ...PALETTES.map(([label, accent, background, text]) => {
+    const b = button(label, () => change(() => Object.assign(theme, { accent, background, text })));
+    b.style.borderLeft = "14px solid " + accent;
+    return b;
+  }));
+  return [node("h2", "ページとデザイン / Pages and design"), name, pages, row, palettes, input("ページの題名 / Page title", page, "title"), field("ファイル名(.html)/ File name", slug),
     input("主な色 / Accent color", theme, "accent", "color"), input("背景色 / Background", theme, "background", "color"), input("文字色 / Text color", theme, "text", "color"),
     select("文字の形 / Font", theme.font, [["sans-serif", "ゴシック / Sans"], ["serif", "明朝 / Serif"], ["monospace", "等幅 / Mono"]], (v) => change(() => { theme.font = v; })),
     select("本文の幅 / Content width", String(theme.width), [...new Set([640, 800, 960, 1200, theme.width])].sort((a, b) => a - b).map((w) => [String(w), w + "px"]), (v) => change(() => { theme.width = Number(v); })),
@@ -351,6 +392,8 @@ async function exportSite() {
   status("書き出しました。ZIP の中身を、そのまま Web サーバーへ置けます / Exported");
 }
 
+// 写真を部品の外へ落としても、ブラウザがそのファイルを開かないようにする
+for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => { if (e.dataTransfer && e.dataTransfer.types.includes("Files")) e.preventDefault(); });
 for (const [kind, label] of Object.entries(KINDS)) {
   const b = button("＋ " + label, () => insert(kind, selected < 0 ? current().blocks.length : selected + 1));
   draggable(b, () => kind);
