@@ -3,6 +3,7 @@
 //! kintone 側の呼び出しは kintone の REST API(相手の規格)で、RKintone の API は Connect のままです。
 //! Conversion from and to kintone, by files or by app URL and API token.
 use crate::process::{Action, Process};
+use crate::views::{View, STATUS};
 use crate::store::{invalid, App, Data, Error, Field, FieldType, Store, Values};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -18,6 +19,9 @@ pub struct Imported {
     pub process: Option<Process>,
     /// `records` と同じ順の状態(無ければ空)
     pub statuses: Vec<String>,
+    pub views: Vec<View>,
+    /// (kintone の項目コード, RKintone の項目コード)
+    codes: Vec<(String, String)>,
 }
 
 /// RKintone の項目コードに使える形にする(64バイトまで、重複しない)。
@@ -232,6 +236,10 @@ pub fn convert(definition: &Value, records: &[Map<String, Value>]) -> Result<Imp
         let status = record.values().find(|v| v.get("type").and_then(Value::as_str) == Some("STATUS")).or_else(|| status_column.and_then(|(code, label)| record.get(code).or_else(|| record.get(label))));
         statuses.push(status.map(|v| text(v.get("value").unwrap_or(v))).unwrap_or_default());
     }
+    let mut codes: Vec<(String, String)> = mapped.iter().map(|m| (m.0.to_string(), m.3.code.clone())).collect();
+    if let Some((code, _)) = status_column {
+        codes.push((code.to_string(), STATUS.to_string()));
+    }
     let mut fields: Vec<Field> = mapped.into_iter().map(|m| m.3).collect();
     // 値の無いレコードがある項目は、必須にしない
     for f in &mut fields {
@@ -249,10 +257,18 @@ pub fn convert(definition: &Value, records: &[Map<String, Value>]) -> Result<Imp
         }
     }
     warnings.truncate(100);
-    Ok(Imported { fields, records: converted, warnings, process: None, statuses })
+    Ok(Imported { fields, records: converted, warnings, process: None, statuses, views: Vec::new(), codes })
 }
 
 impl Imported {
+    /// kintone の一覧設定(`/k/v1/app/views.json` の応答)を足す。
+    pub fn add_views(&mut self, settings: &Value) -> Result<(), Error> {
+        let codes = &self.codes;
+        let field = |original: &str| codes.iter().find(|c| c.0 == original).map(|c| c.1.clone());
+        self.views = crate::kintone_views::import(settings, &field, &mut self.warnings)?;
+        Ok(())
+    }
+
     /// kintone のプロセス管理の設定(`/k/v1/app/status.json` の応答)を足す。
     /// 取り込めない部分は注意にする。
     pub fn add_process(&mut self, status: &Value) -> Result<(), Error> {
@@ -289,6 +305,12 @@ impl Imported {
         }
         Ok(())
     }
+}
+
+/// 保存した一覧があれば、kintone の一覧設定の形にする。状態の項目は kintone の既定の名前にする。
+pub fn views(app: &App) -> Option<Value> {
+    let fields: Vec<String> = app.fields.iter().map(|f| f.code.clone()).collect();
+    (!app.views.is_empty()).then(|| crate::kintone_views::export(&app.views, &fields, "ステータス"))
 }
 
 /// RKintone の申請・承認の設定を、kintone のプロセス管理の形にする。
@@ -477,6 +499,7 @@ impl Data {
             }
         }
         self.set_process(app, imported.process)?;
+        self.set_views(app, imported.views)?;
         Ok(json!({ "app": app, "records": count, "warnings": imported.warnings }))
     }
 }
@@ -492,6 +515,11 @@ impl Store {
             Ok(status) if status.get("states").is_some_and(Value::is_object) => imported.add_process(&status)?,
             Ok(_) => {}
             Err(e) => imported.warnings.push(format!("プロセス管理の設定は読めませんでした: {}", e.message)),
+        }
+        match call(&format!("{}/app/views.json?app={}", target.base, target.app), token, None) {
+            Ok(views) if views.get("views").is_some_and(Value::is_object) => imported.add_views(&views)?,
+            Ok(_) => {}
+            Err(e) => imported.warnings.push(format!("一覧の設定は読めませんでした: {}", e.message)),
         }
         let name = match name.filter(|n| !n.trim().is_empty()) {
             Some(n) => n,
@@ -593,6 +621,9 @@ mod tests {
             calls.borrow_mut().push(url.to_string());
             if url.contains("fields.json") {
                 return Ok(definition());
+            }
+            if url.contains("views.json") {
+                return Ok(json!({ "views": { "全件": { "type": "LIST", "filterCond": "" } } }));
             }
             if url.contains("status.json") {
                 return Ok(json!({ "enable": false }));
