@@ -3,7 +3,7 @@
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
   list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", map: "地図 / Map", news: "お知らせ / News", steps: "ご利用の流れ / Steps", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
-  records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
+  records: "アプリの一覧 / App records", entry: "登録フォーム / Entry form", board: "登録データの一覧と削除 / Data list with delete", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
 // 今日の日付(その場所の時刻で)
 function today() {
@@ -21,6 +21,8 @@ function newBlock(kind) {
   if (kind === "table") b.text = "品名|価格\nコーヒー|400円\n紅茶|400円";
   if (kind === "cards") b.items = [1, 2, 3].map((n) => ({ title: "特長 " + n, text: "説明を書きます。", media: 0, link: "" }));
   if (kind === "contact") Object.assign(b, { title: "お問い合わせ", text: "お気軽にご連絡ください。", label: "メールを送る", link: "mailto:info@example.com" });
+  if (kind === "entry") Object.assign(b, { title: "新規登録", label: "登録する" });
+  if (kind === "board") b.title = "登録データ";
   if (kind === "spacer") b.size = 40;
   if (kind === "split") Object.assign(b, { title: "私たちについて", text: "写真の横に説明を書きます。", align: "left" });
   if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
@@ -92,6 +94,91 @@ function table(h, rows) {
   scroll.append(t);
   return scroll;
 }
+// アプリの項目のうち、フォームと一覧に出すもの(写真・動画・自動計算は除く)
+const dbFields = (info) => info.fields.filter((f) => !["photo", "video", "calc"].includes(f.type));
+function entryForm(h, b, info) {
+  const form = make(h, "form", undefined, null, "entry");
+  form.setAttribute("data-rk", "add"); form.setAttribute("data-app", String(b.app));
+  for (const f of dbFields(info)) {
+    const label = make(h, "label", f.label + (f.required ? " *" : ""));
+    let control;
+    if (f.type === "choice") {
+      control = make(h, "select");
+      control.append(make(h, "option", ""));
+      for (const o of f.options || []) { const option = make(h, "option", o); option.setAttribute("value", o); control.append(option); }
+    } else {
+      control = make(h, "input");
+      control.setAttribute("type", f.type === "number" ? "number" : f.type === "date" ? "date" : "text");
+      if (f.type === "number") control.setAttribute("step", "any");
+    }
+    control.setAttribute("name", f.code);
+    if (f.required) control.setAttribute("required", "");
+    label.append(control); form.append(label);
+  }
+  const send = make(h, "button", b.label || "登録する", null, "btn");
+  send.setAttribute("type", "submit");
+  const note = make(h, "p", "", null, "rk-msg");
+  note.setAttribute("role", "status");
+  form.append(send, note);
+  return form;
+}
+function boardTable(h, b, info) {
+  const fields = dbFields(info), t = make(h, "table");
+  t.setAttribute("data-rk", "board"); t.setAttribute("data-app", String(b.app)); t.setAttribute("data-fields", JSON.stringify(fields.map((f) => f.code)));
+  const head = make(h, "tr");
+  head.append(...fields.map((f) => make(h, "th", f.label)), make(h, "th", "操作"));
+  const body = make(h, "tbody");
+  for (const r of info.records) {
+    const tr = make(h, "tr");
+    tr.append(...fields.map((f) => make(h, "td", r.values[f.code] || "")));
+    const cell = make(h, "td"), del = make(h, "button", "削除", null, "btn danger");
+    del.setAttribute("type", "button"); del.setAttribute("data-rk", "delete"); del.setAttribute("data-id", String(r.id));
+    cell.append(del); tr.append(cell); body.append(tr);
+  }
+  const top = make(h, "thead");
+  top.append(head); t.append(top, body);
+  const scroll = make(h, "div", undefined, null, "scroll");
+  scroll.append(t);
+  return scroll;
+}
+// 登録フォームと一覧に動きをつける。ビルダーの画面と、書き出したサイトの db.js で同じものを使う。
+// call(パス, 本文) は Connect の呼び出し(例 call("Records/Add", {...}))
+function bindDatabase(root, call) {
+  const refill = async (table) => {
+    const codes = JSON.parse(table.getAttribute("data-fields")), app = Number(table.getAttribute("data-app"));
+    const found = await call("Records/List", { app, limit: 500 }), body = table.tBodies[0] || table.createTBody();
+    body.replaceChildren(...found.records.map((r) => {
+      const tr = document.createElement("tr");
+      for (const code of codes) { const td = document.createElement("td"); td.textContent = r.values[code] || ""; tr.append(td); }
+      const cell = document.createElement("td"), del = document.createElement("button");
+      del.type = "button"; del.className = "btn danger"; del.textContent = "削除"; del.setAttribute("data-rk", "delete"); del.setAttribute("data-id", String(r.id));
+      cell.append(del); tr.append(cell);
+      return tr;
+    }));
+  };
+  const boards = (app) => [...root.querySelectorAll('table[data-rk="board"]')].filter((t) => Number(t.getAttribute("data-app")) === app);
+  const refresh = (app) => Promise.all(boards(app).map(refill)).catch(() => {});
+  for (const form of root.querySelectorAll('form[data-rk="add"]')) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const note = form.querySelector(".rk-msg"), app = Number(form.getAttribute("data-app")), values = {};
+      for (const el of form.elements) if (el.name && el.value !== "") values[el.name] = el.value;
+      try { await call("Records/Add", { app, values }); form.reset(); note.textContent = "登録しました / Saved"; await refresh(app); }
+      catch (err) { note.textContent = err.message; }
+    };
+  }
+  for (const table of root.querySelectorAll('table[data-rk="board"]')) {
+    table.onclick = async (e) => {
+      const button = e.target.closest('[data-rk="delete"]');
+      if (!button || !confirm("削除しますか。元に戻せません。 / Delete this record? This cannot be undone.")) return;
+      const app = Number(table.getAttribute("data-app"));
+      try { await call("Records/Delete", { app, id: Number(button.getAttribute("data-id")) }); await refresh(app); } catch (err) { alert(err.message); }
+    };
+    refill(table).catch(() => {});
+  }
+}
+// 書き出したサイトの db.js(同じ origin の Connect を呼ぶ)
+const DB_SCRIPT = "(" + bindDatabase.toString() + ")(document, async (path, body) => {\n  const r = await fetch('/rkintone.' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rkintone': '1' }, body: JSON.stringify(body) });\n  const j = await r.json().catch(() => ({}));\n  if (!r.ok) throw new Error(j.message || j.error || String(r.status));\n  return j;\n});\n";
 function renderBlock(h, b) {
   const style = {};
   if (b.align && b.kind !== "split") style.textAlign = b.align;
@@ -208,6 +295,11 @@ function renderBlock(h, b) {
     if (b.title) box.append(text("h2", "title"));
     const rows = h.records(b.app);
     box.append(rows ? table(h, rows) : make(h, "p", "(右の欄でアプリを選びます / Choose an app)", null, "hint"));
+  } else if (b.kind === "entry" || b.kind === "board") {
+    if (b.title) box.append(text("h2", "title"));
+    const info = b.app ? h.info(b.app) : null;
+    if (!info) box.append(make(h, "p", "(右の欄でアプリを選びます / Choose an app)", null, "hint"));
+    else box.append(b.kind === "entry" ? entryForm(h, b, info) : boardTable(h, b, info));
   } else if (b.kind === "divider") box.append(make(h, "hr"));
   else if (b.kind === "spacer") box.append(make(h, "div", undefined, { height: (b.size || 40) + "px" }));
   return box;
@@ -247,6 +339,8 @@ function siteStyle(theme, root) {
     r(".zoom:checked + img") + "{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;background:rgba(0,0,0,.92);z-index:10;cursor:zoom-out}",
     r(".news") + "{display:grid;grid-template-columns:max-content 1fr;gap:0 16px}", r(".news dt,.news dd") + "{margin:0;padding:8px 0;border-bottom:1px solid #ccc}", r(".news dt") + "{font-weight:bold}",
     "@container (max-width:600px){" + r(".news") + "{display:block}" + r(".news dt") + "{border:0;padding-bottom:0}}",
+    r(".entry") + "{max-width:480px}", r(".entry label") + "{display:block;margin:8px 0;font-weight:bold}", r(".entry input,.entry select") + "{display:block;width:100%;box-sizing:border-box;padding:6px;margin-top:4px;font:inherit}",
+    r("button.btn") + "{background:" + theme.accent + ";color:#fff;border:0;padding:10px 28px;border-radius:6px;cursor:pointer;font:inherit}", r("button.danger") + "{background:#b3261e;padding:4px 12px}", r(".rk-msg") + "{min-height:1.2em;opacity:.8}",
     r(".steps li") + "{border-left:3px solid " + theme.accent + ";padding:0 0 4px 12px;margin-bottom:12px}", r(".steps li::marker") + "{font-weight:bold}", r(".steps h3,.steps p") + "{margin:4px 0}",
     r(".faq") + "{border-bottom:1px solid #ccc;padding:8px 0}", r(".question") + "{font-weight:bold;cursor:pointer}",
     r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
@@ -367,11 +461,13 @@ function withStacks(files, chosen) {
     ...picked.flatMap((id) => Object.entries(STACKS[id][1])), ["README.md", guide.join("\n") + "\n"]];
 }
 
-async function siteFiles(name, content, media, records) {
-  const files = [], assets = new Map(), tables = new Map(), rules = new Map();
+async function siteFiles(name, content, media, records, info) {
+  const files = [], assets = new Map(), tables = new Map(), infos = new Map(), rules = new Map();
+  let database = false;
   for (const p of content.pages) for (const b of p.blocks) {
     for (const id of [b.media, ...b.items.map((i) => i.media)]) if (id && !assets.has(id)) assets.set(id, await media(id));
     if (b.kind === "records" && b.app && !tables.has(b.app)) tables.set(b.app, await records(b.app));
+    if ((b.kind === "entry" || b.kind === "board") && b.app) { database = true; if (!infos.has(b.app)) infos.set(b.app, await info(b.app)); }
   }
   if (content.icon) assets.set(content.icon, await media(content.icon));
   const file = (slug) => slug + ".html";
@@ -391,6 +487,7 @@ async function siteFiles(name, content, media, records) {
       media: (e, id) => e.setAttribute("src", "media/" + assets.get(id).name),
       href: (link) => link.startsWith("page:") ? file(slugs.get(link.slice(5)) || "index") : link,
       records: (app) => tables.get(app),
+      info: (app) => infos.get(app),
       edit() {},
     };
     doc.documentElement.lang = "ja";
@@ -401,6 +498,7 @@ async function siteFiles(name, content, media, records) {
     title.textContent = i ? p.title + " | " + name : name;
     doc.head.replaceChildren(meta({ charset: "utf-8" }), meta({ name: "viewport", content: "width=device-width, initial-scale=1" }), title, css,
       meta({ property: "og:title", content: title.textContent }), meta({ property: "og:type", content: "website" }));
+    if (p.blocks.some((b) => (b.kind === "entry" || b.kind === "board") && b.app)) { const script = doc.createElement("script"); script.setAttribute("src", "db.js"); script.setAttribute("defer", ""); doc.head.append(script); }
     if (p.description) doc.head.append(meta({ name: "description", content: p.description }), meta({ property: "og:description", content: p.description }));
     if (content.icon) { const icon = doc.createElement("link"); icon.rel = "icon"; icon.setAttribute("href", "media/" + assets.get(content.icon).name); doc.head.append(icon); }
     doc.body.className = "site";
@@ -414,6 +512,7 @@ async function siteFiles(name, content, media, records) {
   const own = [...rules].map(([text, cls]) => ".site ." + cls + "{" + text + "}");
   files.push(["style.css", "body{margin:0}\n" + siteStyle(content.theme, ".site").replace(/^\.site\{/, "body.site{") + "\n" + own.join("\n") + "\n"]);
   for (const a of assets.values()) files.push(["media/" + a.name, a.bytes]);
+  if (database) files.push(["db.js", DB_SCRIPT]);
   files.push(["PUBLISH.txt", [
     "公開の手順 / How to publish", "",
     "1. この ZIP を展開します。 / Unzip this file.",

@@ -513,3 +513,13 @@ async fn charts_are_kept_with_sheets() {
     }
     assert_eq!(call(&app, "Sheets/Get", json!({ "sheet": made["sheet"] })).await.1["layout"]["charts"][0]["kind"], "pie");
 }
+
+#[tokio::test]
+async fn sites_can_hold_entry_and_board_blocks() {
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
+    let block = |kind: &str| json!({ "kind": kind, "title": "t", "app": 1 });
+    let content = json!({ "theme": { "accent": "#2e6fba", "background": "#ffffff", "text": "#222222", "font": "sans-serif", "width": 960 }, "pages": [{ "slug": "index", "title": "ホーム", "blocks": [block("entry"), block("board")] }], "footer": "" });
+    assert_eq!(call(&app, "Sites/Create", json!({ "name": "s", "content": content })).await, (200, json!({ "site": 1 })));
+    let (_, got) = call(&app, "Sites/Get", json!({ "site": 1 })).await;
+    assert_eq!(got["content"]["pages"][0]["blocks"][1]["kind"], "board");
+}

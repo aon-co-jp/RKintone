@@ -37,6 +37,10 @@ pub enum Kind {
     Contact,
     /// アプリのレコードを表にする(書き出した時点の内容)
     Records,
+    /// アプリへの登録フォーム(項目はアプリから作る)
+    Entry,
+    /// 登録データの一覧と、削除ボタン
+    Board,
     Divider,
     Spacer,
 }
