@@ -62,6 +62,9 @@ pub struct Layout {
     /// 表の下に置いたグラフ
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub charts: Vec<Chart>,
+    /// 初期のマス目の線を隠す(罫線を引いたマスの線は残る)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_grid: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
