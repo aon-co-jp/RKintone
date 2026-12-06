@@ -686,3 +686,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-07 13:00。次は PHP の雛形(サイトの書き出し)の実行確認、pl2pl の VBA の残り、RKintone の改善です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。確認不要で進め、毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to` and `runo` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. Deadline 2026-12-07 13:00. Next: running the PHP code from the site export, the remaining VBA items in pl2pl, and RKintone improvements. No audio tests; verify before claiming done; no secrets; no new REST. Proceed without asking; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: 初期のマス目の線の ON/OFF と、罫線をマス目に合わせる機能 / Default gridlines and aligning borders
+
+**日本語**
+- 追加(Excel の「目盛線」に近い): 表の「マス目の線(初期の線)」のチェックを、表ごとに保存するようにした(`layout.hide_grid`)。OFF にしても、罫線を引いたマスの線は残る。読み込み直しても状態が戻る。
+- 追加: 「線をマス目に合わせる」。隣り合うマスの同じ辺で線がくい違っている(例: 左のマスの右は赤い実線、右のマスの左は緑の破線)ところを、線のあるほうにそろえる(両方にあれば選んだマスの線)。「線を選んだ線にそろえる」は、選んだ範囲の線を今選んでいる種類と色に直す。どちらも辺の両側を同じにする。
+- 確認: `cargo test` は全件成功(レイアウトの試験に `hide_grid` を追加)。実ブラウザで、くい違った罫線がそろうこと、ON/OFF が保存され読み込み直しても残ること、OFF でも罫線のマスの線が残ることを確認した。
+- 制限: 「そろえる」は辺の両側を同じにするだけで、Excel のようにマス目からずれた位置に引いた線(図形の線)を動かすものではない(RKintone の罫線はマスの辺にだけ付く)。xlsx の書き出しで `hide_grid` は引き継がない。
+
+**English**
+- Added (like Excel's gridlines option): the "Default gridlines" checkbox is now saved per sheet (`layout.hide_grid`). Turning it off keeps the borders drawn on cells, and the state returns after a reload.
+- Added: "Align lines to grid" makes both sides of every shared edge agree where adjacent cells disagree (for example a red solid right edge next to a green dashed left edge): the side that has a line wins, and the selected cell wins if both do. "Restyle lines" rewrites the lines in the selection to the currently chosen style and color. Both write both sides of the edge.
+- Verified: `cargo test` passes (the layout test now includes `hide_grid`). In a real browser the mismatched border became uniform, the ON/OFF state was saved and survived a reload, and borders on cells stayed when the default grid was off.
+- Limits: aligning only equalizes the two sides of an edge; RKintone borders attach only to cell edges, so there are no free-floating lines to move as in Excel. `hide_grid` is not carried into xlsx export.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-07 13:00。まず今回の CI を確認し、次は xlsx への `hide_grid` の引き継ぎ、`Tab(n)`、RKintone 側の UI 操作対応、PHP の実行確認(許可が必要)です。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone` and `runo`, read the end of `runo/PORTING.md`. Deadline 2026-12-07 13:00. Check this CI first, then carry `hide_grid` into xlsx, `Tab(n)`, RKintone-side UI call support, PHP run check (needs permission). Verify before done, no secrets, no new REST, update four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
