@@ -444,3 +444,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は kintone のプロセス管理設定の取り込みと、ホームページビルダーの強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: import kintone process management settings and improve the website builder. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: kintone のプロセス管理も相互変換 / RKintone: kintone process management converts both ways
+
+**日本語**
+- RKintone(014fa48)の kintone 取り込みで、プロセス管理の設定(`/k/v1/app/status.json` の応答)と、レコードの今の状態を引き継ぐようになりました。ファイル取り込みでは JSON を任意で選びます。URL 取り込みでは自動で読み、読めない場合は注意を出してレコードの取り込みを続けます。
+- 書き出しの ZIP には、申請・承認の設定があるとき `process.json` が入ります。
+- 実測: cargo test 全件成功(往復の試験を追加)。実ブラウザでファイルから取り込み、状態・操作ボタン・書き出しを確認しました。
+- 限界: kintone の担当者と操作の実行条件、編集禁止の指定、実行できる利用者の指定は移りません。レコードの状態と履歴は kintone へは移りません。実際の kintone アカウントでの URL 取り込み、書き出した `process.json` の kintone への登録は未確認です。
+
+**English**
+- RKintone's (014fa48) kintone import now carries process management settings (the `/k/v1/app/status.json` response) and each record's current status. For file import the JSON is optional. URL import reads it automatically and, if it cannot, adds a warning and still imports the records.
+- The export ZIP contains `process.json` when the app has a workflow.
+- Measured: all cargo tests pass (a round-trip test was added). In a real browser a file import was done and the status, action buttons and export were checked.
+- Limits: kintone assignees and action conditions, locked statuses and allowed users are not carried over. Record statuses and history do not move to kintone. URL import against a real kintone account and registering the exported `process.json` in kintone are unverified.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化と、pl2pl の kintone 変換にプロセス管理を足すことです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work, and add process management to pl2pl's kintone conversion. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
