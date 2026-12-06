@@ -44,6 +44,11 @@ pub struct Record {
     pub id: u64,
     pub revision: u64,
     pub values: Values,
+    /// 申請・承認の状態。空は最初の状態
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<crate::process::Step>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,6 +60,8 @@ pub struct App {
     pub records: BTreeMap<u64, Record>,
     #[serde(default)]
     pub last_record: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<crate::process::Process>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -265,7 +272,7 @@ impl Data {
         self.apps.get(&id).ok_or_else(|| not_found("app"))
     }
 
-    fn app_mut(&mut self, id: u64) -> Result<&mut App, Error> {
+    pub(crate) fn app_mut(&mut self, id: u64) -> Result<&mut App, Error> {
         self.apps.get_mut(&id).ok_or_else(|| not_found("app"))
     }
 
@@ -276,7 +283,7 @@ impl Data {
         check_fields(&fields)?;
         self.last_app += 1;
         let id = self.last_app;
-        self.apps.insert(id, App { id, name, fields, records: BTreeMap::new(), last_record: 0 });
+        self.apps.insert(id, App { id, name, fields, records: BTreeMap::new(), last_record: 0, process: None });
         Ok(id)
     }
 
@@ -288,7 +295,7 @@ impl Data {
         let app = self.app_mut(app)?;
         let values = check_values(&app.fields, values)?;
         app.last_record += 1;
-        let record = Record { id: app.last_record, revision: 1, values };
+        let record = Record { id: app.last_record, revision: 1, values, status: String::new(), history: Vec::new() };
         app.records.insert(record.id, record.clone());
         Ok(record)
     }
@@ -301,12 +308,19 @@ impl Data {
         if record.revision != revision {
             return Err(Error { code: "aborted", message: format!("revision is {}, not {revision}", record.revision) });
         }
+        if let Some(process) = &app.process {
+            process.editable(record)?;
+        }
         record.revision += 1;
         record.values = values;
         Ok(record.clone())
     }
 
     pub fn delete_record(&mut self, app: u64, id: u64) -> Result<(), Error> {
-        self.app_mut(app)?.records.remove(&id).map(|_| ()).ok_or_else(|| not_found("record"))
+        let app = self.app_mut(app)?;
+        if let (Some(process), Some(record)) = (&app.process, app.records.get(&id)) {
+            process.editable(record)?;
+        }
+        app.records.remove(&id).map(|_| ()).ok_or_else(|| not_found("record"))
     }
 }

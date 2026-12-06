@@ -402,3 +402,46 @@ async fn code_generation_splits_or_joins_and_escapes() {
     assert_eq!(status, 200);
     assert!(sheet["files"]["index.html"].as_str().unwrap().contains("function display"));
 }
+
+#[tokio::test]
+async fn records_move_through_a_process() {
+    let users = rkintone::access::users(&json!([
+        { "name": "staff", "token_sha256": rkintone::access::hash("staff-token-000000"), "write": true, "apps": [1] },
+        { "name": "boss", "token_sha256": rkintone::access::hash("boss-token-0000000"), "write": true, "apps": [1] }
+    ]).to_string()).unwrap();
+    let app = router(Config { users, store: Store::memory(), token: Some("admin-token-000000".into()), read_token: None });
+    let as_user = |token: &'static str, method: &'static str, body: Value| {
+        let app = app.clone();
+        async move {
+            let bearer = format!("Bearer {token}");
+            let headers = [OK[0], OK[1], OK[2], ("authorization", bearer.as_str())];
+            send(&app, method, &headers, body.to_string()).await
+        }
+    };
+    let admin = "admin-token-000000";
+    assert_eq!(as_user(admin, "Apps/Create", sample()).await.0, 200);
+    let process = json!({ "statuses": ["下書き", "申請中", "承認"], "locked": ["承認"], "actions": [
+        { "name": "申請", "from": "下書き", "to": "申請中" },
+        { "name": "承認する", "from": "申請中", "to": "承認", "by": ["boss"] }
+    ] });
+    let bad = json!({ "statuses": ["a"], "actions": [{ "name": "x", "from": "a", "to": "b" }] });
+    assert_eq!(as_user(admin, "Process/Set", json!({ "app": 1, "process": bad })).await.0, 400);
+    assert_eq!(as_user("staff-token-000000", "Process/Set", json!({ "app": 1 })).await.0, 403);
+    assert_eq!(as_user(admin, "Process/Set", json!({ "app": 1, "process": process })).await.0, 200);
+    assert_eq!(as_user("staff-token-000000", "Records/Add", json!({ "app": 1, "values": { "title": "稟議" } })).await.0, 200);
+    let act = |action: &str, revision: u64| json!({ "app": 1, "id": 1, "revision": revision, "action": action });
+    assert_eq!(as_user("staff-token-000000", "Records/Act", act("承認する", 1)).await.0, 400);
+    assert_eq!(as_user("staff-token-000000", "Records/Act", act("申請", 1)).await.1["record"]["status"], "申請中");
+    assert_eq!(as_user("staff-token-000000", "Records/Act", act("承認する", 2)).await.0, 403);
+    assert_eq!(as_user("boss-token-0000000", "Records/Act", act("承認する", 1)).await.0, 409);
+    let (_, done) = as_user("boss-token-0000000", "Records/Act", act("承認する", 2)).await;
+    assert_eq!(done["record"]["history"][1]["by"], "boss");
+    let update = json!({ "app": 1, "id": 1, "revision": 3, "values": { "title": "x" } });
+    assert_eq!(as_user(admin, "Records/Update", update).await.0, 403);
+    assert_eq!(as_user(admin, "Records/Delete", json!({ "app": 1, "id": 1 })).await.0, 403);
+    // 書き出して読み込むと、設定と状態も移る
+    let (_, out) = as_user(admin, "Data/Export", json!({ "app": 1 })).await;
+    assert_eq!(as_user(admin, "Data/Import", json!({ "package": out["package"] })).await.0, 200);
+    let (_, copy) = as_user(admin, "Records/Get", json!({ "app": 2, "id": 1 })).await;
+    assert_eq!(copy["record"]["status"], "承認");
+}

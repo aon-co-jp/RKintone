@@ -1,6 +1,7 @@
 //! アプリ・レコード・表・テンプレートをまとめて書き出し・読み込みする。
 //! Export and import of apps, records, sheets and templates as one JSON package.
 use crate::media::Media;
+use crate::process::{Process, Step};
 use crate::sheet::{Cell, Layout};
 use crate::site::Content;
 use crate::store::{invalid, Data, Error, Field, FieldType, Values};
@@ -16,6 +17,18 @@ pub struct AppPackage {
     pub fields: Vec<Field>,
     #[serde(default)]
     pub records: Vec<Values>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<Process>,
+    /// `records` と同じ順の、状態と履歴(プロセスがあるときだけ)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<State>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct State {
+    pub status: String,
+    pub history: Vec<Step>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -66,7 +79,11 @@ impl Data {
         };
         for a in apps {
             let records = a.records.values().map(|r| r.values.clone()).collect();
-            package.apps.push(AppPackage { name: a.name.clone(), fields: a.fields.clone(), records });
+            let states = match &a.process {
+                Some(_) => a.records.values().map(|r| State { status: r.status.clone(), history: r.history.clone() }).collect(),
+                None => Vec::new(),
+            };
+            package.apps.push(AppPackage { name: a.name.clone(), fields: a.fields.clone(), records, process: a.process.clone(), states });
         }
         let sheets = match sheet {
             Some(id) => vec![self.sheet(id)?],
@@ -124,9 +141,24 @@ impl Data {
         let counts = (package.apps.len(), package.sheets.len(), package.templates.len());
         for a in package.apps {
             let id = self.create_app(a.name, a.fields)?;
-            for values in a.records {
-                self.add_record(id, values)?;
+            if !a.states.is_empty() && a.states.len() != a.records.len() {
+                return Err(invalid("states must match records"));
             }
+            let mut states = a.states.into_iter();
+            for values in a.records {
+                let record = self.add_record(id, values)?.id;
+                if let Some(state) = states.next() {
+                    if state.history.len() > 100 || state.status.len() > 64 {
+                        return Err(invalid("a record state is too large"));
+                    }
+                    if let Some(r) = self.app_mut(id)?.records.get_mut(&record) {
+                        r.status = state.status;
+                        r.history = state.history;
+                    }
+                }
+            }
+            // 固定の状態を含むので、レコードを入れた後に設定する
+            self.set_process(id, a.process)?;
         }
         for s in package.sheets {
             let id = self.create_sheet(s.name)?;

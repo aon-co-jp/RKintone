@@ -37,10 +37,34 @@ async function run(action) {
 let current = null;
 let records = [];
 let editing = null; // 編集中のレコード
+let me = {};
+const statusOf = (r) => (current.process.statuses.includes(r.status) ? r.status : current.process.statuses[0]);
+
+// 申請・承認の設定は文章で書く。1行目が状態(末尾の ! は編集不可)、2行目からが「操作,元,先,実行できる人|…」
+function processText(p) {
+  if (!p) return "";
+  const first = p.statuses.map((s) => ((p.locked || []).includes(s) ? s + "!" : s)).join(",");
+  return [first, ...p.actions.map((a) => [a.name, a.from, a.to, ...(a.by ? [a.by.join("|")] : [])].join(","))].join("\n");
+}
+function parseProcess(text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  const split = (l) => l.split(",").map((s) => s.trim());
+  const marked = split(lines[0]).filter(Boolean);
+  return {
+    statuses: marked.map((s) => s.replace(/!$/, "")),
+    locked: marked.filter((s) => s.endsWith("!")).map((s) => s.slice(0, -1)),
+    actions: lines.slice(1).map((l) => {
+      const [name, from, to, by] = split(l);
+      if (!to) throw new Error("操作の行は「操作,元の状態,先の状態」です / Action lines are name,from,to: " + l);
+      return { name, from, to, by: by ? by.split("|").map((s) => s.trim()).filter(Boolean) : [] };
+    }),
+  };
+}
 
 // 権限を聞いて、使えないものを隠す。判定はサーバーでも行う
 async function session() {
-  const me = await call("Session/Me", {});
+  me = await call("Session/Me", {});
   document.body.classList.toggle("limited", me.limited);
   document.body.classList.toggle("readonly", !me.write);
   $("who").textContent = me.name ? "利用者 / User: " + me.name + (me.write ? "" : "(読み取り専用 / read only)") : me.write ? "" : "読み取り専用 / Read only";
@@ -97,7 +121,8 @@ async function open(app) {
   $("records").hidden = false;
   $("appname").textContent = current.name;
   const head = element("tr");
-  head.append(element("th", "ID"), ...current.fields.map((f) => element("th", f.label)), element("th"));
+  head.append(element("th", "ID"), ...(current.process ? [element("th", "状態 / Status")] : []), ...current.fields.map((f) => element("th", f.label)), element("th"));
+  $("processtext").value = processText(current.process);
   const table = $("records").querySelector("table");
   table.tHead.replaceChildren(head);
   drawRows();
@@ -165,19 +190,27 @@ function drawChart() {
 
 function drawRows() {
   const app = current.app, word = $("search").value.trim().toLowerCase();
-  const shown = records.filter((r) => !word || Object.values(r.values).some((v) => v.toLowerCase().includes(word)));
+  const shown = records.filter((r) => !word || [...Object.values(r.values), current.process ? statusOf(r) : ""].some((v) => v.toLowerCase().includes(word)));
   const total = Number($("records").dataset.total);
   $("count").textContent = shown.length + " / " + total + " 件" + (total > records.length ? "(先頭 " + records.length + " 件を表示・検索)" : "");
   $("records").querySelector("table").tBodies[0].replaceChildren(...shown.map((r) => {
     const row = element("tr");
     const last = element("td");
     last.className = "writer";
-    last.append(button("編集 / Edit", () => { editing = r; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }), button("削除 / Delete", async () => {
+    const process = current.process, status = process ? statusOf(r) : "";
+    if (process) last.append(...process.actions.filter((a) => a.from === status && (!a.by || !me.name || a.by.includes(me.name))).map((a) => button(a.name, async () => {
+      if (!confirm("ID " + r.id + ": " + a.name + "(" + a.from + " → " + a.to + ") / Run this action?")) return;
+      await call("Records/Act", { app, id: r.id, revision: r.revision, action: a.name });
+      await open(app);
+    })));
+    if (!process || !(process.locked || []).includes(status)) last.append(button("編集 / Edit", () => { editing = r; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }), button("削除 / Delete", async () => {
       if (!confirm("ID " + r.id + " を削除します。戻せません。 / Delete this record?")) return;
       await call("Records/Delete", { app, id: r.id });
       await open(app);
     }));
-    row.append(element("td", r.id), ...current.fields.map((f) => cell(f, r.values[f.code] || "")), last);
+    const state = element("td", status);
+    state.title = (r.history || []).map((s) => new Date(s.at * 1000).toLocaleString("ja-JP") + " " + (s.by || "-") + " " + s.action + "(" + s.from + " → " + s.to + ")").join("\n");
+    row.append(element("td", r.id), ...(process ? [state] : []), ...current.fields.map((f) => cell(f, r.values[f.code] || "")), last);
     return row;
   }));
 }
@@ -266,6 +299,14 @@ $("useapptemplate").onclick = () => run(async () => {
   const { app } = await call("AppTemplates/Use", { template });
   await listApps();
   await open(app);
+});
+$("processexample").onclick = () => { $("processtext").value = "下書き,申請中,承認!,差戻し\n申請,下書き,申請中\n承認する,申請中,承認\n差し戻す,申請中,差戻し\n再申請,差戻し,申請中"; };
+$("processsave").onclick = () => run(async () => {
+  if (!current) return;
+  const app = current.app;
+  await call("Process/Set", { app, process: parseProcess($("processtext").value) });
+  await open(app);
+  say("申請・承認の設定を保存しました / Process saved");
 });
 $("search").oninput = drawRows;
 $("group").onchange = () => run(drawSummary);
