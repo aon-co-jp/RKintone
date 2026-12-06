@@ -516,3 +516,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は kintone の一覧設定の取り込みと、レコードのコメント機能です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: import kintone view settings and add record comments. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: レコードのコメント / RKintone: record comments
+
+**日本語**
+- RKintone(15d2c9b)で、レコードごとにコメントを書けるようになりました。一覧の ID の下のボタンから開き、日時と利用者名が残ります。固定された状態のレコードにも書けます。閲覧のみの利用者は読むだけです。
+- API は `rkintone.Records/Comment` です。データの書き出し・読み込みでコメントも移ります。
+- 実測: cargo test 全件成功(試験を追加)。実ブラウザで投稿、改行と記号がそのまま文字として出ること、件数の表示を確認しました。
+- 限界: 1レコード200件、1件3000バイトまで。コメントの編集と削除はできません。通知と宛先の指定はありません。kintone のコメントの取り込み、CSV への出力はありません。
+
+**English**
+- RKintone (15d2c9b) now supports comments on records. Open them from the button under the ID; time and user name are kept. Comments can be added to locked records too. Read-only users can only read.
+- The API is `rkintone.Records/Comment`. Data export and import carry comments.
+- Measured: all cargo tests pass (a test was added). In a real browser posting, display of line breaks and markup as plain text, and the count were checked.
+- Limits: 200 comments per record, 3000 bytes each. Comments cannot be edited or deleted. No notifications or mentions. kintone comments are not imported and CSV omits them.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は kintone の一覧設定の取り込みです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: import kintone view settings. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
