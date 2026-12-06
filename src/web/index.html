@@ -65,7 +65,8 @@ API トークン: <input id="ktoken" type="password" autocomplete="off" size="45
 <button type="button" id="kpush">開いているアプリのレコードを kintone へ追加 / Send records to kintone</button></p>
 <h3>ファイルで / By files</h3>
 <p>フィールド定義の JSON(`/k/v1/app/form/fields.json` の応答): <input id="kfields" type="file" accept=".json"><br>
-レコード(任意。JSON か、kintone から書き出した CSV。UTF-8): <input id="krecords" type="file" accept=".json,.csv"></p>
+レコード(任意。JSON か、kintone から書き出した CSV。UTF-8): <input id="krecords" type="file" accept=".json,.csv"><br>
+プロセス管理の JSON(任意。`/k/v1/app/status.json` の応答): <input id="kstatus" type="file" accept=".json"></p>
 <p><button type="button" id="kimport">ファイルから取り込む / Import files</button>
 <button type="button" id="kexport">開いているアプリを kintone 用に書き出す(ZIP)/ Export for kintone</button></p>
 <p id="kwarnings"></p>

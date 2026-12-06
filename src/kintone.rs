@@ -2,6 +2,7 @@
 //! アプリの URL と API トークンで取り込み・送り出しをする。
 //! kintone 側の呼び出しは kintone の REST API(相手の規格)で、RKintone の API は Connect のままです。
 //! Conversion from and to kintone, by files or by app URL and API token.
+use crate::process::{Action, Process};
 use crate::store::{invalid, App, Data, Error, Field, FieldType, Store, Values};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -14,6 +15,9 @@ pub struct Imported {
     pub fields: Vec<Field>,
     pub records: Vec<Values>,
     pub warnings: Vec<String>,
+    pub process: Option<Process>,
+    /// `records` と同じ順の状態(無ければ空)
+    pub statuses: Vec<String>,
 }
 
 /// RKintone の項目コードに使える形にする(64バイトまで、重複しない)。
@@ -202,6 +206,9 @@ pub fn convert(definition: &Value, records: &[Map<String, Value>]) -> Result<Imp
         return Err(invalid("at most 10000 records at a time"));
     }
     let mut converted = Vec::with_capacity(records.len());
+    let mut statuses = Vec::with_capacity(records.len());
+    // 状態の項目。API の形は型で分かり、CSV は項目名で探す
+    let status_column = properties.iter().find(|(_, p)| p.get("type").and_then(Value::as_str) == Some("STATUS")).map(|(code, p)| (code.as_str(), p.get("label").and_then(Value::as_str).unwrap_or(code)));
     for (n, record) in records.iter().enumerate() {
         let mut values = Values::new();
         for (original, label, _, field) in &mapped {
@@ -222,6 +229,8 @@ pub fn convert(definition: &Value, records: &[Map<String, Value>]) -> Result<Imp
             continue;
         }
         converted.push(values);
+        let status = record.values().find(|v| v.get("type").and_then(Value::as_str) == Some("STATUS")).or_else(|| status_column.and_then(|(code, label)| record.get(code).or_else(|| record.get(label))));
+        statuses.push(status.map(|v| text(v.get("value").unwrap_or(v))).unwrap_or_default());
     }
     let mut fields: Vec<Field> = mapped.into_iter().map(|m| m.3).collect();
     // 値の無いレコードがある項目は、必須にしない
@@ -240,7 +249,60 @@ pub fn convert(definition: &Value, records: &[Map<String, Value>]) -> Result<Imp
         }
     }
     warnings.truncate(100);
-    Ok(Imported { fields, records: converted, warnings })
+    Ok(Imported { fields, records: converted, warnings, process: None, statuses })
+}
+
+impl Imported {
+    /// kintone のプロセス管理の設定(`/k/v1/app/status.json` の応答)を足す。
+    /// 取り込めない部分は注意にする。
+    pub fn add_process(&mut self, status: &Value) -> Result<(), Error> {
+        if status.get("enable").and_then(Value::as_bool) == Some(false) {
+            return Ok(());
+        }
+        let states = status.get("states").and_then(Value::as_object).ok_or_else(|| invalid("the process settings need \"states\""))?;
+        let mut ordered: Vec<(u64, String)> = states.iter().map(|(name, s)| (s.get("index").map(text).and_then(|i| i.parse().ok()).unwrap_or(0), name.clone())).collect();
+        ordered.sort();
+        let mut actions: Vec<Action> = Vec::new();
+        let mut skipped = false;
+        for a in status.get("actions").and_then(Value::as_array).into_iter().flatten() {
+            let part = |key: &str| a.get(key).map(text).unwrap_or_default();
+            let action = Action { name: part("name"), from: part("from"), to: part("to"), by: Vec::new() };
+            if !part("filterCond").is_empty() {
+                self.warnings.push(format!("操作「{}」の実行条件は取り込みません", action.name));
+            }
+            if actions.iter().any(|b| b.name == action.name && b.from == action.from) {
+                skipped = true;
+                continue;
+            }
+            actions.push(action);
+        }
+        if skipped {
+            self.warnings.push("同じ状態の同じ名前の操作は、最初のものだけにしました".into());
+        }
+        let process = Process { statuses: ordered.into_iter().map(|o| o.1).collect(), actions, locked: Vec::new() };
+        match process.check() {
+            Ok(()) => {
+                self.warnings.push("プロセス管理の担当者は取り込みません。操作は書ける利用者なら誰でも実行できます".into());
+                self.process = Some(process);
+            }
+            Err(e) => self.warnings.push(format!("プロセス管理は取り込めません: {}", e.message)),
+        }
+        Ok(())
+    }
+}
+
+/// RKintone の申請・承認の設定を、kintone のプロセス管理の形にする。
+pub fn export_process(process: &Process) -> (Value, Vec<String>) {
+    let states: Map<String, Value> = process.statuses.iter().enumerate().map(|(i, s)| (s.clone(), json!({ "name": s, "index": i.to_string() }))).collect();
+    let actions: Vec<Value> = process.actions.iter().map(|a| json!({ "name": a.name, "from": a.from, "to": a.to })).collect();
+    let mut warnings = vec!["レコードの今の状態と履歴は kintone へ移りません".to_string()];
+    if process.actions.iter().any(|a| !a.by.is_empty()) {
+        warnings.push("操作を実行できる利用者の指定は移りません。kintone で担当者を設定してください".into());
+    }
+    if !process.locked.is_empty() {
+        warnings.push("編集を禁止する状態の指定は移りません".into());
+    }
+    (json!({ "enable": true, "states": states, "actions": actions }), warnings)
 }
 
 /// CSV(1行目は項目コードか項目名)を、項目名と値の組にする。
@@ -404,9 +466,17 @@ impl Data {
     pub fn add_imported(&mut self, name: String, imported: Imported) -> Result<Value, Error> {
         let app = self.create_app(name, imported.fields)?;
         let count = imported.records.len();
+        let mut statuses = imported.statuses.into_iter();
         for (n, values) in imported.records.into_iter().enumerate() {
-            self.add_record(app, values).map_err(|e| Error { code: e.code, message: format!("{} 件目: {}", n + 1, e.message) })?;
+            let id = self.add_record(app, values).map_err(|e| Error { code: e.code, message: format!("{} 件目: {}", n + 1, e.message) })?.id;
+            let status = statuses.next().unwrap_or_default();
+            if imported.process.as_ref().is_some_and(|p| p.statuses.contains(&status)) {
+                if let Some(r) = self.app_mut(app)?.records.get_mut(&id) {
+                    r.status = status;
+                }
+            }
         }
+        self.set_process(app, imported.process)?;
         Ok(json!({ "app": app, "records": count, "warnings": imported.warnings }))
     }
 }
@@ -415,7 +485,14 @@ impl Store {
     pub fn kintone_pull(&self, url: &str, token: &str, name: Option<String>, call: &Transport) -> Result<Value, Error> {
         // 通信の間はデータの鍵を持たない
         let (definition, records) = pull(url, token, call)?;
-        let imported = convert(&definition, &records)?;
+        let mut imported = convert(&definition, &records)?;
+        // プロセス管理は、読めないトークンでもレコードの取り込みは続ける
+        let target = parse_url(url)?;
+        match call(&format!("{}/app/status.json?app={}", target.base, target.app), token, None) {
+            Ok(status) if status.get("states").is_some_and(Value::is_object) => imported.add_process(&status)?,
+            Ok(_) => {}
+            Err(e) => imported.warnings.push(format!("プロセス管理の設定は読めませんでした: {}", e.message)),
+        }
         let name = match name.filter(|n| !n.trim().is_empty()) {
             Some(n) => n,
             None => format!("kintone {}", parse_url(url)?.app),
@@ -476,6 +553,30 @@ mod tests {
     }
 
     #[test]
+    fn process_settings_move_both_ways() {
+        let mut definition = definition();
+        definition["properties"]["ステータス"] = json!({ "type": "STATUS", "label": "ステータス" });
+        let records = api_records(&json!([{ "品名": { "value": "a" }, "ステータス": { "type": "STATUS", "value": "完了" } }])).unwrap();
+        let mut imported = convert(&definition, &records).unwrap();
+        let status = json!({ "enable": true, "states": { "完了": { "index": "1" }, "未処理": { "index": "0" } }, "actions": [
+            { "name": "完了する", "from": "未処理", "to": "完了", "filterCond": "x > 1" },
+            { "name": "完了する", "from": "未処理", "to": "完了" }
+        ] });
+        imported.add_process(&status).unwrap();
+        let mut data = Data::default();
+        data.add_imported("p".into(), imported).unwrap();
+        let process = data.apps[&1].process.as_ref().unwrap();
+        assert_eq!(process.statuses, ["未処理", "完了"]);
+        assert_eq!(process.actions.len(), 1);
+        assert_eq!(data.apps[&1].records[&1].status, "完了");
+        let (out, _) = export_process(process);
+        let mut again = convert(&definition, &csv_records("品名,ステータス\nb,未処理\n").unwrap()).unwrap();
+        again.add_process(&out).unwrap();
+        assert_eq!(again.process.as_ref(), Some(process));
+        assert_eq!(again.statuses, ["未処理"]);
+    }
+
+    #[test]
     fn only_kintone_addresses() {
         assert_eq!(parse_url("https://abc.cybozu.com/k/12/show#x").unwrap(), Target { base: "https://abc.cybozu.com/k/v1".into(), app: 12 });
         assert_eq!(parse_url("https://abc.kintone.com/k/guest/3/7/").unwrap().base, "https://abc.kintone.com/k/guest/3/v1");
@@ -492,6 +593,9 @@ mod tests {
             calls.borrow_mut().push(url.to_string());
             if url.contains("fields.json") {
                 return Ok(definition());
+            }
+            if url.contains("status.json") {
+                return Ok(json!({ "enable": false }));
             }
             if let Some(b) = body {
                 assert!(b["records"].as_array().unwrap().len() <= 100);
