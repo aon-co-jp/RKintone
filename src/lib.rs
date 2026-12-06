@@ -8,6 +8,7 @@ pub mod generate;
 pub mod kintone;
 pub mod media;
 pub mod package;
+pub mod process;
 pub mod sheet;
 pub mod site;
 pub mod store;
@@ -78,6 +79,23 @@ struct UpdateRecord {
     id: u64,
     revision: u64,
     values: Values,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetProcess {
+    app: u64,
+    #[serde(default)]
+    process: Option<process::Process>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActRecord {
+    app: u64,
+    id: u64,
+    revision: u64,
+    action: String,
 }
 
 #[derive(Deserialize)]
@@ -284,7 +302,7 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
 }
 
-fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
+fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Result<Value, Error> {
     match method {
         "rkintone.Apps/Create" => {
             let q: CreateApp = parse(body)?;
@@ -296,7 +314,7 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
         }
         "rkintone.Apps/Get" => {
             let q: AppId = parse(body)?;
-            store.read(|d| d.app(q.app).map(|a| json!({ "app": a.id, "name": a.name, "fields": a.fields })))
+            store.read(|d| d.app(q.app).map(|a| json!({ "app": a.id, "name": a.name, "fields": a.fields, "process": a.process })))
         }
         "rkintone.Apps/Delete" => {
             let q: AppId = parse(body)?;
@@ -428,6 +446,14 @@ fn dispatch(store: &Store, method: &str, body: &[u8]) -> Result<Value, Error> {
         "rkintone.Sheets/Create" => {
             let q: CreateSheet = parse(body)?;
             store.write(|d| d.create_sheet(q.name)).map(|id| json!({ "sheet": id }))
+        }
+        "rkintone.Process/Set" => {
+            let q: SetProcess = parse(body)?;
+            store.write(|d| d.set_process(q.app, q.process)).map(|()| json!({}))
+        }
+        "rkintone.Records/Act" => {
+            let q: ActRecord = parse(body)?;
+            store.write(|d| d.act(q.app, q.id, q.revision, &q.action, actor)).map(|record| json!({ "record": record }))
         }
         "rkintone.Sheets/List" => {
             let Empty {} = parse(body)?;
@@ -605,10 +631,10 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
         return respond(StatusCode::OK, "application/json", me.to_string());
     }
     let task = tokio::task::spawn_blocking(move || {
-        let Some(user) = user else { return dispatch(&config.store, &name, &body) };
+        let Some(user) = user else { return dispatch(&config.store, &name, &body, None) };
         // 処理と同じ読み方で本文を読んで、権限を確かめる
         user.authorize(&name, READ_ONLY.contains(&name.as_str()), || parse(&body))?;
-        let mut value = dispatch(&config.store, &name, &body)?;
+        let mut value = dispatch(&config.store, &name, &body, Some(user.name()))?;
         user.filter(&name, &mut value);
         Ok(value)
     });

@@ -38,6 +38,12 @@ price,金額,number</textarea></p>
     <div id="chart"></div>
     <table border="1"><thead></thead><tbody></tbody></table>
   </details>
+  <details class="admin writer"><summary>申請・承認の設定 / Approval workflow</summary>
+    <p>1行目は状態を「,」で区切ります(最初が新規の状態、末尾の ! は編集と削除の禁止)。2行目からは「操作,元の状態,先の状態,実行できる利用者(| 区切り、省略可)」。空にして保存すると設定を外します。<br>
+    Line 1: statuses (first is for new records; a trailing ! locks editing). Then: action,from,to,users(optional, split by |). Save empty to remove.</p>
+    <textarea id="processtext" rows="6" cols="60"></textarea>
+    <p><button type="button" id="processexample">例を入れる / Example</button> <button type="button" id="processsave">保存 / Save</button></p>
+  </details>
   <div class="writer">
   <h3 id="formtitle"></h3>
   <form id="add"><div id="inputs"></div><button id="submit">レコードを追加 / Add record</button> <button type="button" id="cancel" hidden>編集をやめる / Cancel</button></form>
