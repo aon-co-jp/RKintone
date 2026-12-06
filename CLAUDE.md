@@ -400,3 +400,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーのさらなる強化と、表・サイト画面を利用者の権限に合わせることです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work, and make the sheet and site pages follow user permissions. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: 表とホームページの画面を利用者の権限に合わせる / RKintone: sheet and site pages follow permissions
+
+**日本語**
+- RKintone(6bc45ad)で、閲覧のみの利用者には表とホームページの画面の編集操作を出さないようにしました。表の閲覧・書き出し・グラフ、サイトの閲覧・表示幅の切り替え・書き出しは使えます。
+- アプリを限った利用者には、表とホームページの画面を使えないことを表示します。拒否はこれまでどおりサーバーが行います。
+- 実測: cargo test 全件成功。テスト用の利用者(閲覧のみ・アプリ限定・管理者)を一時サーバーに作り、実ブラウザで3通りの表示と、閲覧のみで編集が変わらないことを確認しました。確認後、一時の設定は削除しました。
+- 未確認: すべての操作を1つずつ閲覧のみで試してはいません(変更はサーバーが拒否します)。
+
+**English**
+- In RKintone (6bc45ad), read-only users no longer see editing controls on the sheet and website pages. They can still view and export sheets, draw charts, view sites, switch preview widths and export them.
+- Users limited to certain apps are told these two pages are not available to them. The server still enforces the rules.
+- Measured: all cargo tests pass. With temporary test users (read only, app limited, admin) on a temporary server, the three views and the fact that a read-only edit changes nothing were checked in a real browser. The temporary settings were removed afterwards.
+- Unverified: not every operation was tried one by one as a read-only user (the server rejects changes).
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化と、RKintone の申請・承認の流れ(kintone のプロセス管理相当)です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work and an approval workflow in RKintone (like kintone process management). No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
