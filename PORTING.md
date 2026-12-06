@@ -618,3 +618,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の改善と pl2pl の残りです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: RKintone improvements and the remaining pl2pl items. No audio tests; verify before claiming done; no secrets; no new REST; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: 見出しのクリックで並べ替え / RKintone: sort by clicking headers
+
+**日本語**
+- レコード一覧の見出し(ID・状態・各項目)を押すと、昇順 → 降順 → 元の順に切り替わります。数は数として比べ、空欄はいつも後ろです。写真と動画の項目は対象外です。
+- 確認: `cargo test` 全件成功(単体 7・API 19)。ブラウザで金額の昇順・降順・解除、件名、ID の降順と ▲▼ の表示を確認。
+- 制限: 画面に読み込んだ先頭 500 件の中だけを並べ替えます。保存した表示の並びは変わりません。実際のマウスやスマートフォンでの操作は未確認です。
+
+**English**
+- Clicking a header of the record list (ID, status, fields) cycles ascending, descending and original order. Numbers compare as numbers and blanks always come last. Photo and video columns are excluded.
+- Verified: all `cargo test` pass (7 unit, 19 API). In a browser: amount ascending, descending and reset, title, ID descending and the arrow marks.
+- Limits: only the first 500 loaded records are sorted; saved views are unchanged. Not tried with a real mouse or phone.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の改善と pl2pl の残りです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: RKintone improvements and the remaining pl2pl items. No audio tests; verify before claiming done; no secrets; no new REST; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
