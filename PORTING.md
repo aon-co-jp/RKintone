@@ -424,3 +424,23 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化と、RKintone の申請・承認の流れ(kintone のプロセス管理相当)です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work and an approval workflow in RKintone (like kintone process management). No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: 申請・承認の流れ(kintone のプロセス管理相当) / RKintone: approval workflow
+
+**日本語**
+- RKintone(29bcec8)で、アプリごとに状態(例: 下書き→申請中→承認)と操作を設定できるようになりました。一覧に状態と操作ボタンが出て、状態の欄にマウスを置くと履歴(日時・利用者・操作)が見えます。
+- 操作ごとに実行できる利用者を限れます。状態の末尾に ! を付けると、その状態のレコードは編集と削除ができません。
+- API は Connect の `rkintone.Process/Set` と `rkintone.Records/Act` です。書き出し・読み込みで設定と状態・履歴も移ります。
+- 実測: cargo test 全件成功(流れの試験を追加)、数式・グラフの試験も成功。実ブラウザで、例の流れを保存し、申請→承認と進めて固定されることと履歴を確認しました。
+- 限界: トークンを利用者ごとに分けていない場合と管理者トークンは、どの操作も実行でき、履歴の利用者は空です。通知、条件分岐、複数人の全員承認はありません。CSV と kintone 用の書き出しには状態を含めません。kintone のプロセス管理設定の取り込みは未対応です。
+
+**English**
+- RKintone (29bcec8) now lets each app define statuses (e.g. draft, requested, approved) and actions. The record list shows the status and action buttons; hovering the status shows the history (time, user, action).
+- Actions can be limited to named users. A status ending with ! locks its records against editing and deletion.
+- The API is Connect: `rkintone.Process/Set` and `rkintone.Records/Act`. Data export and import carry the settings, statuses and history.
+- Measured: all cargo tests pass (a workflow test was added), as do the formula and chart tests. In a real browser the sample workflow was saved, a record was requested and approved, and the lock and history were checked.
+- Limits: without per-user tokens, and with the admin token, every action is allowed and the history has no user name. No notifications, conditional branches or all-approver steps. CSV and kintone exports omit statuses. Importing kintone process settings is not supported.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は kintone のプロセス管理設定の取り込みと、ホームページビルダーの強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: import kintone process management settings and improve the website builder. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
