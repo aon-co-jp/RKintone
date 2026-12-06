@@ -59,6 +59,25 @@ pub struct Layout {
     /// 条件付き書式。後ろのものほど優先する。
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<Rule>,
+    /// 表の下に置いたグラフ
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub charts: Vec<Chart>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChartKind {
+    Bar,
+    Line,
+    Pie,
+}
+
+/// グラフは範囲と形だけを持ち、中身は表の今の値から描く。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chart {
+    pub range: String,
+    pub kind: ChartKind,
 }
 
 /// 条件に合うマスの見た目を変える。条件は絞り込みと同じ書き方(含む文字、`>100` `=済` `<>0`)。
@@ -75,10 +94,14 @@ pub struct Rule {
     pub bold: bool,
 }
 
+/// `A1:B5` のような範囲(1マスは `A1:A1`)。
+fn is_range(text: &str) -> bool {
+    text.split_once(':').is_some_and(|(a, b)| a == b && is_address(a)) || area(text).is_some()
+}
+
 impl Rule {
     fn valid(&self) -> bool {
-        let range = self.range.split_once(':').is_some_and(|(a, b)| a == b && is_address(a)) || area(&self.range).is_some();
-        range && !self.when.is_empty() && self.when.len() <= 200 && [&self.fill, &self.color].iter().all(|c| c.is_empty() || is_color(c))
+        is_range(&self.range) && !self.when.is_empty() && self.when.len() <= 200 && [&self.fill, &self.color].iter().all(|c| c.is_empty() || is_color(c))
     }
 }
 
@@ -97,6 +120,9 @@ impl Layout {
         }
         if !self.print.is_empty() && !self.print.split_once(':').is_some_and(|(a, b)| is_address(a) && is_address(b)) {
             return Err(invalid("print range must look like A1:E26"));
+        }
+        if self.charts.len() > 12 || !self.charts.iter().all(|c| is_range(&c.range)) {
+            return Err(invalid("at most 12 charts, each with a range like A1:B5"));
         }
         if self.rules.len() > 50 || !self.rules.iter().all(Rule::valid) {
             return Err(invalid("at most 50 rules, each with a range like A1:B2, a condition and colors like #aabbcc"));

@@ -82,16 +82,43 @@ function drawChartSvg(data, type) {
   return root;
 }
 
+// 表の今の値から、範囲の文字の表を作る
+function chartRows({ r1, r2, c1, c2 }) {
+  const rows = [];
+  for (let r = r1; r <= r2; r++) if (!hidden.has(r)) rows.push(Array.from({ length: c2 - c1 + 1 }, (_, i) => display(name(r, c1 + i))));
+  return rows;
+}
+// 表の下に置いたグラフを描き直す
+function drawKept() {
+  const box = document.getElementById("charts"), charts = (sheet && sheet.layout && sheet.layout.charts) || [];
+  box.replaceChildren(...charts.map((chart, i) => {
+    const [from, to] = chart.range.split(":").map(position), data = chartData(chartRows({ r1: from[0], r2: to[0], c1: from[1], c2: to[1] }));
+    const figure = document.createElement("figure"), caption = document.createElement("figcaption"), remove = document.createElement("button");
+    caption.textContent = chart.range + " ";
+    remove.type = "button"; remove.textContent = "外す / Remove"; remove.className = "writer";
+    remove.onclick = () => { const layout = newLayout(); layout.charts = layout.charts.filter((_, n) => n !== i); change({}, layout); };
+    caption.append(remove);
+    figure.append(caption, data ? drawChartSvg(data, chart.kind) : "数がありません / No numbers");
+    return figure;
+  }));
+}
+
 function openChart() {
   if (!needSheet()) return;
-  const { r1, r2, c1, c2 } = bounds(), rows = [];
-  for (let r = r1; r <= r2; r++) if (!hidden.has(r)) rows.push(Array.from({ length: c2 - c1 + 1 }, (_, i) => display(name(r, c1 + i))));
-  const data = chartData(rows);
+  const area = bounds(), { r1, r2, c1, c2 } = area;
+  const data = chartData(chartRows(area));
   if (!data) return say("数を含む範囲を選んでください(左の列が項目名)/ Select labels and numbers");
   const dialog = $("chartdialog"), body = $("chartbody");
   const draw = () => body.replaceChildren(drawChartSvg(data, $("charttype").value));
   $("charttype").onchange = draw;
   $("chartsave").onclick = () => save("chart.svg", [new XMLSerializer().serializeToString(body.firstChild)], "image/svg+xml");
+  $("chartkeep").onclick = () => {
+    const layout = newLayout();
+    if (layout.charts.length >= 12) return say("グラフは12個までです / At most 12 charts");
+    layout.charts = [...layout.charts, { range: name(r1, c1) + ":" + name(r2, c2), kind: $("charttype").value }];
+    dialog.close();
+    change({}, layout);
+  };
   $("chartclose").onclick = () => dialog.close();
   draw();
   dialog.showModal();
