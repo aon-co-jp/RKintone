@@ -370,3 +370,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は sql2rkintone のデータ(INSERT)対応、ホームページビルダーの強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: INSERT data support in sql2rkintone and further website builder work. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 sql2rkintone が INSERT のデータも取り込む / sql2rkintone now moves INSERT data
+
+**日本語**
+- `pl2pl sql2rkintone`(c98a544)は、CREATE TABLE に加えて INSERT 文の行を RKintone のレコードとして `rkintone-package.json` に入れます。
+- 列の指定がない INSERT は表の列順で対応させます。型に合わない任意の値(例: `0000-00-00`)は空にし、必須の値が無い行や列数が合わない行は飛ばして件数を報告します。
+- 実測: cargo test 全件成功(単体145件ほか)。見本の SQL(日本語の表名、引用符のエスケープ、NULL)を一時 RKintone に取り込み、Records/List で 2 件を確認しました。
+- 未確認・非対応: INSERT 以外(COPY など)のデータは移しません。すべての SQL 方言と大きなダンプは確認していません。取り込みは 4MiB までです。
+
+**English**
+- `pl2pl sql2rkintone` (c98a544) now puts rows from INSERT statements into `rkintone-package.json` as RKintone records, in addition to CREATE TABLE.
+- INSERTs without a column list follow the table's column order. Optional values that do not fit the type (e.g. `0000-00-00`) are blanked; rows missing a required value or with a wrong column count are skipped and counted in the report.
+- Measured: all cargo tests pass (145 unit tests plus others). A sample dump (Japanese table name, escaped quote, NULL) was imported into a temporary RKintone and Records/List returned the 2 records.
+- Unverified / unsupported: data outside INSERT (e.g. COPY) is not moved. Not every SQL dialect or large dumps were tried. Import is limited to 4MiB.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化と、表・サイト画面を利用者の権限に合わせることです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: improve the website builder and make the sheet and site pages follow user permissions. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
