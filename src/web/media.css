@@ -7,3 +7,5 @@ td button.thumb .play { position: absolute; left: 50%; top: 50%; transform: tran
 table td > button.thumb { width: 160px; height: 90px; }
 #table td > button.thumb { width: 100%; height: 100%; }
 #chart svg { max-width: 100%; height: auto; }
+/* 利用者の権限に合わせて、使えないものを隠す(許可の判定はサーバーが行う) */
+body.limited .admin, body.readonly .writer { display: none; }

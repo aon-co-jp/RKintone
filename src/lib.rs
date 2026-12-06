@@ -545,7 +545,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 17] = ["rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 18] = ["rkintone.Session/Me", "rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 pub(crate) fn same(given: &str, token: &str) -> bool {
@@ -595,6 +595,15 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
         return respond(StatusCode::PAYLOAD_TOO_LARGE, "application/json", json!({ "code": "resource_exhausted", "message": "body is too large" }).to_string());
     }
     // 保存はディスクを待つので、別のスレッドで行う
+    if name == "rkintone.Session/Me" {
+        if let Err(e) = parse::<Empty>(&body) {
+            return fail(e);
+        }
+        let given = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or("");
+        let reader = config.read_token.as_deref().is_some_and(|read| same(given, read));
+        let me = user.map_or_else(|| json!({ "name": null, "limited": false, "write": !reader }), |u| u.describe());
+        return respond(StatusCode::OK, "application/json", me.to_string());
+    }
     let task = tokio::task::spawn_blocking(move || {
         let Some(user) = user else { return dispatch(&config.store, &name, &body) };
         // 処理と同じ読み方で本文を読んで、権限を確かめる

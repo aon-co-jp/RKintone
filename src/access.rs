@@ -27,7 +27,7 @@ pub struct User {
 const APP_READS: [&str; 5] = ["rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Summary", "rkintone.Records/Export"];
 const APP_WRITES: [&str; 4] = ["rkintone.Records/Add", "rkintone.Records/Update", "rkintone.Records/Delete", "rkintone.Records/Import"];
 /// アプリを限った利用者も呼べる、どのアプリの中身も含まないもの(一覧は後で絞る)
-const OPEN: [&str; 2] = ["rkintone.Apps/List", "rkintone.AppTemplates/List"];
+const OPEN: [&str; 3] = ["rkintone.Apps/List", "rkintone.AppTemplates/List", "rkintone.Session/Me"];
 
 pub fn hash(token: &str) -> String {
     Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
@@ -83,6 +83,11 @@ impl User {
             Some(app) if apps.contains(&app) => Ok(()),
             _ => Err(denied("this app is not allowed for this user")),
         }
+    }
+
+    /// 画面が見せ方を決めるための説明。
+    pub(crate) fn describe(&self) -> Value {
+        serde_json::json!({ "name": self.name, "limited": self.apps.is_some(), "write": self.write })
     }
 
     /// アプリの一覧から、使えないものを除く。

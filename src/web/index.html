@@ -8,12 +8,14 @@
 </head>
 <body>
 <h1>RKintone</h1>
-<p><a href="/sheet">表(マス目)の画面を開く / Open the spreadsheet</a> | <a href="/site">ホームページビルダーを開く / Website builder</a></p>
+<p class="admin"><a href="/sheet">表(マス目)の画面を開く / Open the spreadsheet</a> | <a href="/site">ホームページビルダーを開く / Website builder</a></p>
 <p>トークン(設定している場合) / Token (if set): <input id="token" type="password" autocomplete="off"></p>
 <p id="message" role="status"></p>
+<p id="who"></p>
 
 <h2>アプリ / Apps</h2>
 <ul id="apps"></ul>
+<div class="admin writer">
 <p>業務アプリのひな形 / App templates: <select id="apptemplate"></select> <button type="button" id="useapptemplate">このひな形でアプリを作る / Create</button></p>
 <p id="templatefields"></p>
 <form id="create">
@@ -24,6 +26,7 @@
 price,金額,number</textarea></p>
   <button>アプリを作る / Create app</button>
 </form>
+</div>
 
 <section id="records" hidden>
   <h2 id="appname"></h2>
@@ -35,15 +38,18 @@ price,金額,number</textarea></p>
     <div id="chart"></div>
     <table border="1"><thead></thead><tbody></tbody></table>
   </details>
+  <div class="writer">
   <h3 id="formtitle"></h3>
   <form id="add"><div id="inputs"></div><button id="submit">レコードを追加 / Add record</button> <button type="button" id="cancel" hidden>編集をやめる / Cancel</button></form>
+  </div>
   <h3>CSV</h3>
   <p><button type="button" id="export">CSV を保存 / Download CSV</button></p>
-  <p>CSV を読み込む(1行目は項目コード。1行でも誤りがあれば何も登録しません。約64KiBまで)<br>
+  <p class="writer">CSV を読み込む(1行目は項目コード。1行でも誤りがあれば何も登録しません。約64KiBまで)<br>
      Import CSV (first line: field codes. Nothing is added if any row is wrong. Up to about 64 KiB):
      <input id="import" type="file" accept=".csv,text/csv"></p>
 </section>
-<p><button type="button" id="prunemedia">未使用の写真・動画を削除 / Remove unused media</button></p>
+<div class="admin">
+<p class="writer"><button type="button" id="prunemedia">未使用の写真・動画を削除 / Remove unused media</button></p>
 <h2>kintone との相互変換 / Convert from and to kintone</h2>
 <h3>URL で / By URL</h3>
 <p>アプリの URL: <input id="kurl" size="45" placeholder="https://example.cybozu.com/k/123/"><br>
@@ -64,6 +70,7 @@ API トークン: <input id="ktoken" type="password" autocomplete="off" size="45
 <p>読み込み / Import (.json): <input id="importall" type="file" accept=".json"> 既存のものは書き換えず、追加します(約4MBまで)。</p>
 <h2>コード出力 / Code output</h2>
 <div id="generate" data-kind="app"></div>
+</div>
 <dialog id="player"><button type="button" id="closeplayer">閉じる / Close</button><div id="playerbody"></div></dialog>
 <script src="/zip.js"></script>
 <script src="/video.js"></script>

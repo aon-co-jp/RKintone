@@ -332,3 +332,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーのさらなる強化、利用者の画面対応、pl2pl と RKintone の連携です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: further website builder work, per-user UI, and pl2pl-RKintone integration. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 画面を利用者の権限に合わせる / UI follows user permissions
+
+**日本語**
+- トップ画面が `rkintone.Session/Me` で権限を聞き、アプリを限った利用者には作成・ひな形・kintone・全体の入出力・コード出力・他の画面へのリンクを、読み取り専用には追加・編集・削除・取り込みを隠します。利用者名も表示します。トークンを替えると前の利用者の表示を消します。
+- 許可の判定はサーバーが行います(隠すのは見た目だけです)。表とホームページの画面は合わせていません。
+- 確認: 単体5件・API15件の試験と、ブラウザで管理者と「読み取り専用・アプリ限定」の利用者を切り替えて表示を確認。直前の記録の「画面からの利用は未確認」はこの範囲で解消です。
+
+**English**
+- The top page asks `rkintone.Session/Me` and hides creation, templates, kintone, full import/export, code output and other pages from app-limited users, and add/edit/delete/import from read-only users. It shows the user name and clears the previous user's view when the token changes.
+- Permission checks happen on the server; hiding is cosmetic. The sheet and website pages are not tailored.
+- Verified: 5 unit and 15 API tests, and in a browser switching between the admin and a read-only app-limited user. This resolves the earlier "UI use not verified" for the top page.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーのさらなる強化と、pl2pl と RKintone の連携です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: further website builder work and pl2pl-RKintone integration. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.

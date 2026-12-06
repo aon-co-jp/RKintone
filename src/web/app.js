@@ -38,6 +38,14 @@ let current = null;
 let records = [];
 let editing = null; // 編集中のレコード
 
+// 権限を聞いて、使えないものを隠す。判定はサーバーでも行う
+async function session() {
+  const me = await call("Session/Me", {});
+  document.body.classList.toggle("limited", me.limited);
+  document.body.classList.toggle("readonly", !me.write);
+  $("who").textContent = me.name ? "利用者 / User: " + me.name + (me.write ? "" : "(読み取り専用 / read only)") : me.write ? "" : "読み取り専用 / Read only";
+}
+
 async function listApps() {
   const { apps } = await call("Apps/List", {});
   $("apps").replaceChildren(...apps.map((a) => {
@@ -163,6 +171,7 @@ function drawRows() {
   $("records").querySelector("table").tBodies[0].replaceChildren(...shown.map((r) => {
     const row = element("tr");
     const last = element("td");
+    last.className = "writer";
     last.append(button("編集 / Edit", () => { editing = r; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }), button("削除 / Delete", async () => {
       if (!confirm("ID " + r.id + " を削除します。戻せません。 / Delete this record?")) return;
       await call("Records/Delete", { app, id: r.id });
@@ -320,5 +329,10 @@ $("importall").onchange = (event) => {
   });
 };
 
-$("token").onchange = () => run(async () => { await listApps(); await listTemplates(); });
-run(async () => { await listApps(); await listTemplates(); });
+async function start() {
+  // 前の利用者の画面を残さない
+  current = null; $("records").hidden = true; $("apps").replaceChildren(); $("who").textContent = "";
+  await session(); await listApps(); await listTemplates();
+}
+$("token").onchange = () => run(start);
+run(start);

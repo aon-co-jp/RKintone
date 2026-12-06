@@ -133,6 +133,9 @@ async fn users_see_only_their_apps() {
     }
     assert_eq!(ask("audit-token-0000001", "Records/List", json!({ "app": 2 })).await.0, 200);
     assert_eq!(ask("audit-token-0000001", "Records/Add", json!({ "app": 1, "values": { "title": "x" } })).await.0, 403);
+    assert_eq!(ask("clerk-token-0000001", "Session/Me", json!({})).await.1, json!({ "name": "clerk", "limited": true, "write": true }));
+    assert_eq!(ask("audit-token-0000001", "Session/Me", json!({})).await.1, json!({ "name": "auditor", "limited": false, "write": false }));
+    assert_eq!(ask("admin-token", "Session/Me", json!({})).await.1, json!({ "name": null, "limited": false, "write": true }));
     assert_eq!(ask("wrong-token", "Apps/List", json!({})).await.0, 401);
     assert_eq!(ask("admin-token", "Apps/Delete", json!({ "app": 2 })).await.0, 200);
     for bad in [json!([{ "name": "x", "token_sha256": "ab", "write": true, "apps": "all" }]), json!([{ "name": "x", "token_sha256": rkintone::access::hash("t"), "write": true }]), json!([{ "name": "x", "token_sha256": rkintone::access::hash("t"), "write": true, "apps": "*" }])] {
