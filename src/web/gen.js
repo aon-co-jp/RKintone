@@ -17,7 +17,7 @@
   const note = document.createElement("p");
   note.setAttribute("role", "status");
   box.append(
-    choose("出力する言語(複数可)/ Output languages", "checkbox", "target", [["html", "HTML5・CSS3・Bootstrap", true], ["typescript", "TypeScript", false], ["python", "Python・FastAPI・aruaru-db", false]]),
+    choose("出力する言語(複数可)/ Output languages", "checkbox", "target", [["html", "HTML5・CSS3・Bootstrap", true], ["typescript", "TypeScript", false], ["python", "Python・FastAPI・aruaru-db", false], ["rust", "Rust・axum", false], ["go", "Go", false]]),
     choose("画面のファイル / Screen files", "radio", "layout", [["split", "分割する / Split", true], ["single", "index.html 1つにまとめる / Single index.html", false]]),
     choose("画面の表示言語(複数可)/ UI languages", "checkbox", "language", [["ja", "日本語", true], ["en", "English", false], ["zh", "中文", false], ["ko", "한국어", false]]),
     go, note,
