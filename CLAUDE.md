@@ -528,3 +528,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は kintone の一覧設定の取り込みです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: import kintone view settings. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 kintone の一覧設定も相互変換(RKintone と pl2pl) / kintone view settings convert both ways
+
+**日本語**
+- RKintone(c8733fe)は kintone の一覧設定(`/k/v1/app/views.json` の応答)をファイルでも URL でも取り込み、書き出しの ZIP に `views.json` を入れます。pl2pl(73e04d7)は、フォルダー内の一覧設定を `rkintone-import.json` に入れます。
+- 取り込める条件は、`=` `!=` `>` `>=` `<` `<=` `like`、値が1つの `in` / `not in` を `and` でつないだものです。それ以外の条件を持つ一覧は、余分なレコードを出さないよう丸ごと取り込まず、注意を出します。並べ替えは1つ目だけです。
+- 実測: 両方の cargo test が全件成功。pl2pl で変換した見本を一時の RKintone に取り込み、一覧の絞り込み結果と書き出しを確認しました。
+- 未確認: 実際の kintone の応答、書き出した `views.json` の kintone への登録。書き出しの状態の項目コードは「ステータス」固定です。kintone の `like` と RKintone の「含む」は一致の仕方が同じとは確かめていません。
+
+**English**
+- RKintone (c8733fe) imports kintone view settings (`/k/v1/app/views.json` response) from a file or by URL and puts `views.json` in the export ZIP. pl2pl (73e04d7) includes view settings found in a folder in `rkintone-import.json`.
+- Supported conditions: `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, and single-value `in` / `not in`, joined with `and`. A view with any other condition is skipped entirely with a warning, so that it never shows extra records. Only the first sort key is used.
+- Measured: all cargo tests pass in both. A sample converted by pl2pl was imported into a temporary RKintone and the filtered list and export were checked.
+- Unverified: real kintone responses and registering the exported `views.json` in kintone. The exported status field code is fixed as "ステータス". Whether kintone `like` matches the same way as RKintone "contains" was not checked.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の残りの機能(グラフの保存、ホームページビルダーの強化)です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: remaining RKintone features (saved charts, website builder). No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
