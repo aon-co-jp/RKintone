@@ -718,3 +718,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-07 13:00。まず今回の CI を確認し、次は xlsx への `hide_grid` の引き継ぎ、`Tab(n)`、RKintone 側の UI 操作対応、PHP の実行確認(許可が必要)です。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone` and `runo`, read the end of `runo/PORTING.md`. Deadline 2026-12-07 13:00. Check this CI first, then carry `hide_grid` into xlsx, `Tab(n)`, RKintone-side UI call support, PHP run check (needs permission). Verify before done, no secrets, no new REST, update four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
+
+## 2026-12-06 RKintone: 表示を「WEBサイトビルダー」に変更 / Label renamed to Website builder
+
+**日本語**
+- 画面の「ホームページビルダーを開く」を「WEBサイトビルダーを開く / Open the website builder」に変えた。表の画面のリンクとサイト画面のタイトルも「WEBサイトビルダー / Website builder」にそろえた(日本語と英語を並べて表示)。
+- 確認: `cargo test` は全件成功(表示文字の変更だけ)。画面を実際に開いての目視は今回していない。直前の罫線の機能(2428a91)の CI は未確認。
+- 制限: 文書(README など)の過去の記録には「ホームページビルダー」の名前が残る。
+
+**English**
+- The screen label "ホームページビルダーを開く" is now "WEBサイトビルダーを開く / Open the website builder"; the link on the sheet screen and the title of the site screen are "WEBサイトビルダー / Website builder" (Japanese and English side by side).
+- Verified: `cargo test` passes (label text only). The pages were not opened visually this time; the CI of the earlier gridline commit (2428a91) is unchecked.
+- Limits: older entries in the docs still say "ホームページビルダー".
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-07 13:00。まず RKintone と pl2pl の CI を確認し、次は xlsx への `hide_grid` の引き継ぎ、`Tab(n)`、RKintone 側の UI 操作対応、PHP の実行確認(許可が必要)です。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone` and `runo`, read the end of `runo/PORTING.md`. Deadline 2026-12-07 13:00. Check CI of RKintone and pl2pl first, then carry `hide_grid` into xlsx, `Tab(n)`, RKintone-side UI call support, PHP run check (needs permission). Verify before done, no secrets, no new REST, update four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
