@@ -492,3 +492,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の一覧の絞り込みと通知など kintone 相当の残り機能です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: remaining kintone-like features in RKintone such as saved list filters and notifications. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: 保存した一覧(絞り込みと並べ替え) / RKintone: saved list views
+
+**日本語**
+- RKintone(5195cc2)で、アプリごとに一覧を保存できるようになりました。条件(同じ・違う・含む・大小)と並べ替えを画面の選択欄で指定し、上の「一覧」で切り替えます。申請・承認の状態も条件にできます。
+- API は `rkintone.Views/Set` と、`rkintone.Records/List` の `view` です。データの書き出し・読み込みで一覧も移ります。
+- 実測: cargo test 全件成功(試験を追加)。実ブラウザで保存、絞り込みと並び順、追加後も一覧が保たれること、削除を確認しました。
+- 限界: 条件はすべて満たす場合だけ(「または」は無し)。画面の欄は3つまでです。列の選択はできません。集計と CSV の書き出しは全レコードが対象です。kintone の一覧設定の取り込みは未対応です。
+
+**English**
+- RKintone (5195cc2) can now save list views per app. Conditions (equal, different, contains, greater/less) and sorting are chosen with drop-downs and switched with the "view" selector. Workflow status can be a condition.
+- The API is `rkintone.Views/Set` and the `view` field of `rkintone.Records/List`. Data export and import carry views.
+- Measured: all cargo tests pass (a test was added). In a real browser saving, filtering and order, keeping the view after adding a record, and deletion were checked.
+- Limits: conditions are combined with "and" only. The screen offers three condition rows. Columns cannot be chosen. Totals and CSV export still cover all records. kintone view settings are not imported.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は kintone の一覧設定の取り込みと、レコードのコメント機能です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: import kintone view settings and add record comments. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
