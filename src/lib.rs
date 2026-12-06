@@ -14,6 +14,7 @@ pub mod site;
 pub mod store;
 pub mod summary;
 pub mod template;
+pub mod views;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -87,6 +88,13 @@ struct SetProcess {
     app: u64,
     #[serde(default)]
     process: Option<process::Process>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetViews {
+    app: u64,
+    views: Vec<views::View>,
 }
 
 #[derive(Deserialize)]
@@ -290,6 +298,9 @@ struct ListRecords {
     field: Option<String>,
     #[serde(default)]
     equals: Option<String>,
+    /// 保存した一覧の名前。条件で絞り、並べ替える
+    #[serde(default)]
+    view: Option<String>,
     #[serde(default)]
     offset: usize,
     #[serde(default)]
@@ -316,7 +327,7 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
         }
         "rkintone.Apps/Get" => {
             let q: AppId = parse(body)?;
-            store.read(|d| d.app(q.app).map(|a| json!({ "app": a.id, "name": a.name, "fields": a.fields, "process": a.process })))
+            store.read(|d| d.app(q.app).map(|a| json!({ "app": a.id, "name": a.name, "fields": a.fields, "process": a.process, "views": a.views })))
         }
         "rkintone.Apps/Delete" => {
             let q: AppId = parse(body)?;
@@ -353,6 +364,10 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
                         _ => true,
                     })
                     .collect();
+                let matched = match &q.view {
+                    Some(view) => app.apply_view(view, matched)?,
+                    None => matched,
+                };
                 let page: Vec<_> = matched.iter().skip(q.offset).take(q.limit.unwrap_or(100).min(500)).collect();
                 Ok(json!({ "records": page, "total": matched.len() }))
             })
@@ -460,6 +475,10 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
         "rkintone.Process/Set" => {
             let q: SetProcess = parse(body)?;
             store.write(|d| d.set_process(q.app, q.process)).map(|()| json!({}))
+        }
+        "rkintone.Views/Set" => {
+            let q: SetViews = parse(body)?;
+            store.write(|d| d.set_views(q.app, q.views)).map(|()| json!({}))
         }
         "rkintone.Records/Act" => {
             let q: ActRecord = parse(body)?;

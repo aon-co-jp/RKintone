@@ -445,3 +445,30 @@ async fn records_move_through_a_process() {
     let (_, copy) = as_user(admin, "Records/Get", json!({ "app": 2, "id": 1 })).await;
     assert_eq!(copy["record"]["status"], "承認");
 }
+
+#[tokio::test]
+async fn saved_views_filter_and_sort() {
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
+    call(&app, "Apps/Create", sample()).await;
+    for (title, price) in [("b", "9"), ("a", "100"), ("c", ""), ("d", "20")] {
+        call(&app, "Records/Add", json!({ "app": 1, "values": { "title": title, "price": price } })).await;
+    }
+    let set = |views: Value| call(&app, "Views/Set", json!({ "app": 1, "views": views }));
+    assert_eq!(set(json!([{ "name": "x", "sort": "no" }])).await.0, 400);
+    assert_eq!(set(json!([{ "name": "x" }, { "name": "x" }])).await.0, 400);
+    let views = json!([{ "name": "高い順", "sort": "price", "desc": true }, { "name": "10超", "filters": [{ "field": "price", "op": "gt", "value": "10" }], "sort": "price" }]);
+    assert_eq!(set(views).await.0, 200);
+    let titles = |view: &'static str| {
+        let app = app.clone();
+        async move {
+            let (_, out) = call(&app, "Records/List", json!({ "app": 1, "view": view })).await;
+            out["records"].as_array().unwrap().iter().map(|r| r["values"]["title"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(titles("高い順").await, ["a", "d", "b", "c"]);
+    assert_eq!(titles("10超").await, ["d", "a"]);
+    assert_eq!(call(&app, "Records/List", json!({ "app": 1, "view": "無い" })).await.0, 404);
+    let (_, out) = call(&app, "Data/Export", json!({ "app": 1 })).await;
+    call(&app, "Data/Import", json!({ "package": out["package"] })).await;
+    assert_eq!(call(&app, "Apps/Get", json!({ "app": 2 })).await.1["views"][1]["name"], "10超");
+}

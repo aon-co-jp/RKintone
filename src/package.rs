@@ -4,6 +4,7 @@ use crate::media::Media;
 use crate::process::{Process, Step};
 use crate::sheet::{Cell, Layout};
 use crate::site::Content;
+use crate::views::View;
 use crate::store::{invalid, Data, Error, Field, FieldType, Values};
 use crate::template::Cells;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ pub struct AppPackage {
     /// `records` と同じ順の、状態と履歴(プロセスがあるときだけ)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<State>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<View>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -83,7 +86,7 @@ impl Data {
                 Some(_) => a.records.values().map(|r| State { status: r.status.clone(), history: r.history.clone() }).collect(),
                 None => Vec::new(),
             };
-            package.apps.push(AppPackage { name: a.name.clone(), fields: a.fields.clone(), records, process: a.process.clone(), states });
+            package.apps.push(AppPackage { name: a.name.clone(), fields: a.fields.clone(), records, process: a.process.clone(), states, views: a.views.clone() });
         }
         let sheets = match sheet {
             Some(id) => vec![self.sheet(id)?],
@@ -159,6 +162,7 @@ impl Data {
             }
             // 固定の状態を含むので、レコードを入れた後に設定する
             self.set_process(id, a.process)?;
+            self.set_views(id, a.views)?;
         }
         for s in package.sheets {
             let id = self.create_sheet(s.name)?;

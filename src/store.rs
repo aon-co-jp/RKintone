@@ -62,6 +62,8 @@ pub struct App {
     pub last_record: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process: Option<crate::process::Process>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<crate::views::View>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -283,7 +285,7 @@ impl Data {
         check_fields(&fields)?;
         self.last_app += 1;
         let id = self.last_app;
-        self.apps.insert(id, App { id, name, fields, records: BTreeMap::new(), last_record: 0, process: None });
+        self.apps.insert(id, App { id, name, fields, records: BTreeMap::new(), last_record: 0, process: None, views: Vec::new() });
         Ok(id)
     }
 
