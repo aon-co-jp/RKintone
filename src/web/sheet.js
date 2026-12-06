@@ -159,7 +159,7 @@ function structure(axis, sign) {
 }
 function newLayout() {
   const l = clone(sheet.layout) || {};
-  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [], rules: l.rules || [] };
+  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [], rules: l.rules || [], charts: l.charts || [] };
 }
 // 挿入・削除に合わせて、列幅か行高の番号をずらす
 function shiftLayout(axis, at, count) {
@@ -172,7 +172,9 @@ function shiftLayout(axis, at, count) {
   }
   if (axis === 0) layout.heights = out; else layout.widths = out;
   const moved = (m) => shiftReferences("=" + m, axis, at, count).slice(1);
-  layout.rules = layout.rules.map((r) => ({ ...r, range: moved(r.range) })).filter((r) => !r.range.includes("#"));
+  const follow = (list) => list.map((r) => ({ ...r, range: moved(r.range) })).filter((r) => !r.range.includes("#"));
+  layout.rules = follow(layout.rules);
+  layout.charts = follow(layout.charts);
   layout.merges = layout.merges.map((m) => shiftReferences("=" + m, axis, at, count).slice(1)).filter((m) => { const [a, b] = m.split(":"); return !m.includes("#") && a !== b; });
   if (layout.print) { const moved = shiftReferences("=" + layout.print, axis, at, count).slice(1); layout.print = moved.includes("#") ? "" : moved; }
   return layout;
@@ -434,7 +436,7 @@ function highlight() {
   $("font").value = s.font || ""; $("size").value = s.size || ""; $("align").value = s.align || ""; $("format").value = s.format || "";
   for (const k of ["bold", "italic", "underline"]) $(k).setAttribute("aria-pressed", String(Boolean(s[k])));
 }
-function render() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) paint(r, c); applyFilter(); arrange(); highlight(); }
+function render() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) paint(r, c); applyFilter(); arrange(); highlight(); if (typeof drawKept === "function") drawKept(); }
 function select(r, c, extend) {
   // 隠れた行は、動いている向きへ飛ばす
   const step = r < cursor[0] ? -1 : 1;

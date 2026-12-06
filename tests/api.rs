@@ -496,3 +496,15 @@ async fn comments_stay_with_records() {
     ask(admin, "Data/Import", json!({ "package": data["package"] })).await;
     assert_eq!(ask(admin, "Records/Get", json!({ "app": 2, "id": 1 })).await.1["record"]["comments"][0]["text"], "確認しました");
 }
+
+#[tokio::test]
+async fn charts_are_kept_with_sheets() {
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
+    let (_, made) = call(&app, "Sheets/Create", json!({ "name": "c" })).await;
+    let layout = |charts: Value| call(&app, "Sheets/Layout", json!({ "sheet": made["sheet"], "layout": { "charts": charts } }));
+    assert_eq!(layout(json!([{ "range": "A1:B3", "kind": "pie" }])).await.0, 200);
+    for bad in [json!([{ "range": "B3:A1", "kind": "bar" }]), json!([{ "range": "A1:B2", "kind": "area" }]), json!(vec![json!({ "range": "A1:B2", "kind": "bar" }); 13])] {
+        assert_eq!(layout(bad.clone()).await.0, 400, "{bad}");
+    }
+    assert_eq!(call(&app, "Sheets/Get", json!({ "sheet": made["sheet"] })).await.1["layout"]["charts"][0]["kind"], "pie");
+}

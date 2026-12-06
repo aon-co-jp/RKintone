@@ -85,6 +85,7 @@
 </div>
 <p id="message" role="status"></p>
 <div id="wrap"><table id="table"></table></div>
+<div id="charts"></div>
 <div id="tabbar"><button type="button" id="prevtab" aria-label="前の表 / Previous sheet">◀</button><button type="button" id="nexttab" aria-label="次の表 / Next sheet">▶</button><div id="tabs" role="tablist"></div><button type="button" class="writer" id="addtab" aria-label="表を追加 / Add sheet">＋</button></div>
 <p class="hint">見出し: ダブルクリックで名前変更、右クリックで複製・削除・色、ドラッグで並べ替え、Alt+PageUp/PageDown で切り替え。</p>
 
@@ -122,7 +123,7 @@
 <div id="printarea"></div>
 <dialog id="chartdialog">
   <p><select id="charttype"><option value="bar">棒 / Bar</option><option value="line">折れ線 / Line</option><option value="pie">円 / Pie</option></select>
-  <button type="button" id="chartsave">画像(SVG)を保存 / Save SVG</button> <button type="button" id="chartclose">閉じる / Close</button></p>
+  <button type="button" id="chartkeep" class="writer">表の下に置く / Keep below</button> <button type="button" id="chartsave">画像(SVG)を保存 / Save SVG</button> <button type="button" id="chartclose">閉じる / Close</button></p>
   <div id="chartbody"></div>
 </dialog>
 <script src="/permit.js"></script>

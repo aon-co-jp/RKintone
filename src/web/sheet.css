@@ -39,3 +39,6 @@ dialog label { display: block; margin: 4px 0; }
 }
 #table td.covered { display: none; }
 #chartbody svg { max-width: 100%; height: auto; }
+#charts { display: flex; flex-wrap: wrap; gap: 8px; max-height: 40vh; overflow: auto; }
+#charts figure { margin: 4px 0; flex: 1 1 320px; max-width: 640px; }
+#charts svg { max-width: 100%; height: auto; }
