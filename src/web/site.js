@@ -53,7 +53,7 @@ function commit() {
   redoStack.length = 0; last = now;
   schedule();
 }
-function change(edit) { edit(); commit(); draw(); }
+function change(edit) { if (readonly()) return say("閲覧のみです / Read only"); edit(); commit(); draw(); }
 function travel(from, to) {
   commit();
   if (!from.length) return;
@@ -140,6 +140,7 @@ const canvasHelpers = {
   href: () => "#",
   records,
   edit(e, holder, key) {
+    if (readonly()) return;
     e.setAttribute("contenteditable", "plaintext-only");
     e.spellcheck = false;
     e.oninput = () => { holder[key] = e.innerText.replace(/\n$/, ""); schedule(); };
@@ -451,7 +452,7 @@ $("export").onclick = () => run(exportSite);
 for (const b of document.querySelectorAll("[data-width]")) b.onclick = () => { $("canvas").style.maxWidth = b.dataset.width ? b.dataset.width + "px" : ""; };
 document.addEventListener("keydown", (e) => {
   // 文字の入力中は、入力欄の操作を優先する
-  if (!doc || e.isComposing || e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (!doc || readonly() || e.isComposing || e.target.closest("input, textarea, select, [contenteditable]")) return;
   const key = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && key === "z") travel(undoStack, redoStack);
   else if (mod && key === "y") travel(redoStack, undoStack);
@@ -465,5 +466,6 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 window.addEventListener("beforeunload", (e) => { if (dirty) { flush(); e.preventDefault(); } });
-$("token").onchange = () => run(() => list());
-run(() => list());
+const start = async () => { await permit(); await list(); };
+$("token").onchange = () => run(start);
+run(start);

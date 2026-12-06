@@ -58,6 +58,7 @@ function persistLayout() {
 }
 function change(next, layout) {
   if (!needSheet()) return;
+  if (readonly()) { render(); return say("閲覧のみです / Read only"); }
   const before = {}, after = {};
   for (const [a, c] of Object.entries(next)) {
     const value = !c || empty(c) ? undefined : c;
@@ -819,6 +820,7 @@ $("formula").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing && she
 $("addtab").onclick = () => run(async () => { await saving; const { sheet: id } = await call("Sheets/Create", { name: unused("Sheet") }); await list(id); });
 $("prevtab").onclick = () => step(-1);
 $("nexttab").onclick = () => step(1);
-$("token").onchange = () => run(() => list());
+const start = async () => { await permit(); await list(); };
+$("token").onchange = () => run(start);
 // 後ろのスクリプト(media.js など)が読み込まれてから描く
-document.addEventListener("DOMContentLoaded", () => run(() => list()));
+document.addEventListener("DOMContentLoaded", () => run(start));
