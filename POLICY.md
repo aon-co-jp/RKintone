@@ -652,3 +652,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の改善と pl2pl の VBA の残りです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: RKintone improvements and the remaining VBA items in pl2pl. No audio tests; verify before claiming done; no secrets; no new REST; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: サイトを複数の言語・フレームワークで書き出す / RKintone: export a site with several server stacks
+
+**日本語**
+- ホームページビルダーの書き出し(ZIP)に、サーバーの雛形を複数選んで入れられるようにしました。選べるのは Python・FastAPI、Rust・axum、Go、PHP です。何も選ばなければ、今までどおり静的ファイルだけです。選ぶと、公開用ファイルは `public/`、雛形は `fastapi/`・`axum/`・`go/`・`php/`、起動の手順は `README.md` に入ります。どれも 127.0.0.1:8080 だけで待ち受け、`nosniff` を付けます。
+- 確認: `cargo test` 全件成功(API 19)。ブラウザで ZIP に入るファイルの一覧と README を確認。取り出した雛形を実際に起動し、Go・FastAPI(`/docs` は 404)・axum(リリースビルド)が `public/index.html` を 200 と `nosniff` で返すことを確認。
+- 未確認: PHP の雛形(この PC に PHP が無いため実行していません)。Kintone 側のアプリは、取り込んだあとの RKintone のアプリとして従来の「コード出力」(HTML・TypeScript・Python)を使います。
+- 次: pl2pl と RKintone の相互変換(RKintone のアプリ → SQL → pl2pl の各スタック)は未着手です。
+
+**English**
+- The website builder's ZIP export can now include server code for several stacks at once: Python/FastAPI, Rust/axum, Go and PHP. With none selected the output is the same static files as before. With some selected, the site goes in `public/`, the servers in `fastapi/`, `axum/`, `go/` and `php/`, and `README.md` lists how to start each. All listen on 127.0.0.1:8080 only and send `nosniff`.
+- Verified: all `cargo test` pass (19 API). In a browser: the ZIP's file list and README. The extracted servers were started: Go, FastAPI (`/docs` is 404) and axum (release build) each served `public/index.html` with 200 and `nosniff`.
+- Unverified: the PHP code (no PHP on this PC). Apps imported from kintone use the existing code output (HTML, TypeScript, Python) once they are RKintone apps.
+- Next: conversion between pl2pl and RKintone (RKintone app to SQL to pl2pl's stacks) is not started.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。2026-12-06 19:00 の期限でループは止めました(続けるなら新しい期限をください)。最優先は pl2pl と RKintone/Kintone の相互変換で、RKintone のアプリや書き出しの JSON から SQL(CREATE TABLE と INSERT)を作る `pl2pl rkintone2sql` を足し、`sql2rkintone` と往復して一致を確かめ、そのあと pl2pl の各スタック(axum・Poem・FastAPI など)でアプリにすることです。次に、アプリの「コード出力」へ Rust・Go の選択を足すこと、PHP の雛形の実行確認です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to` and `runo` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. The loop stopped at its 2026-12-06 19:00 deadline (give a new one to continue). Top item: conversion between pl2pl and RKintone/Kintone: add `pl2pl rkintone2sql` that turns an RKintone app or its export JSON into SQL (CREATE TABLE and INSERT), verify a round trip with `sql2rkintone`, then build the app with pl2pl's stacks (axum, Poem, FastAPI and so on). Then add Rust and Go choices to the apps' code output, and run the PHP code. No audio tests; verify before claiming done; no secrets; no new REST; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
