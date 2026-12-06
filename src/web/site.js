@@ -297,6 +297,7 @@ function blockPanel(b) {
   if (b.kind === "cards") add(...cardEditor(b));
   if (b.kind === "faq") add(title(), ...faqEditor(b));
   if (b.kind === "gallery") add(title(), ...galleryEditor(b));
+  if (b.kind === "map") add(title(), input("住所や施設名 / Address or place", b, "text", "area"), input("ボタンの文字 / Button label", b, "label"));
   if (b.kind === "split") add(photo(b), title(), input("文章 / Text", b, "text", "area"), input("ボタンの文字(空ならボタンなし)/ Button label", b, "label"), link("ボタンのリンク / Button link", b));
   if (b.kind === "video") {
     const url = node("input");
@@ -348,6 +349,17 @@ function movePage(to) {
     });
   });
 }
+function iconRow() {
+  const row = node("div"), content = doc.content; row.className = "row";
+  row.append(node("span", "タブの小さな絵 / Tab icon" + (content.icon ? " ✓ " : " ")), button("ファイルを選ぶ / Choose", async () => {
+    const target = doc, file = await choose("image/png");
+    if (!file) return;
+    const media = await upload(file);
+    if (doc === target) change(() => { content.icon = media; });
+  }));
+  if (content.icon) row.append(button("外す / Remove", () => change(() => { delete content.icon; })));
+  return row;
+}
 function sitePanel() {
   const page = current(), theme = doc.content.theme;
   const name = input("サイトの名前 / Site name", doc, "name");
@@ -373,11 +385,12 @@ function sitePanel() {
     b.style.borderLeft = "14px solid " + accent;
     return b;
   }));
-  return [node("h2", "ページとデザイン / Pages and design"), name, pages, row, palettes, input("ページの題名 / Page title", page, "title"), field("ファイル名(.html)/ File name", slug),
+  return [node("h2", "ページとデザイン / Pages and design"), name, pages, row, palettes, input("ページの題名 / Page title", page, "title"), input("ページの説明(検索や共有で出る文)/ Description", page, "description", "area"), field("ファイル名(.html)/ File name", slug),
     input("主な色 / Accent color", theme, "accent", "color"), input("背景色 / Background", theme, "background", "color"), input("文字色 / Text color", theme, "text", "color"),
     select("文字の形 / Font", theme.font, [["sans-serif", "ゴシック / Sans"], ["serif", "明朝 / Serif"], ["monospace", "等幅 / Mono"]], (v) => change(() => { theme.font = v; })),
     select("本文の幅 / Content width", String(theme.width), [...new Set([640, 800, 960, 1200, theme.width])].sort((a, b) => a - b).map((w) => [String(w), w + "px"]), (v) => change(() => { theme.width = Number(v); })),
     input("いちばん下の文字 / Footer", doc.content, "footer", "area"),
+    iconRow(),
     Object.assign(node("p", "部品を押すと、その部品の設定が出ます。文字は画面の上で直接直せます。 / Click a block to edit it; type directly on the page."), { className: "note" })];
 }
 function drawPanel() {
@@ -467,5 +480,10 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("beforeunload", (e) => { if (dirty) { flush(); e.preventDefault(); } });
 const start = async () => { await permit(); await list(); };
+$("check").onclick = () => run(() => {
+  if (!doc) return;
+  const found = siteProblems(doc.content);
+  say(found.length ? "直したほうがよい所 / To fix (" + found.length + "):\n" + found.slice(0, 30).join("\n") : "気になる所はありません / Nothing to fix");
+});
 $("token").onchange = () => run(start);
 run(start);

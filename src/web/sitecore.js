@@ -2,7 +2,7 @@
 // ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
-  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", map: "地図 / Map", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
   records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
 function newBlock(kind) {
@@ -20,6 +20,7 @@ function newBlock(kind) {
   if (kind === "split") Object.assign(b, { title: "私たちについて", text: "写真の横に説明を書きます。", align: "left" });
   if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
   if (kind === "gallery") b.title = "ギャラリー";
+  if (kind === "map") Object.assign(b, { title: "アクセス", text: "東京都千代田区千代田1-1", label: "地図で開く" });
   return b;
 }
 
@@ -119,6 +120,10 @@ function renderBlock(h, b) {
       grid.append(card);
     }
     box.append(grid);
+  } else if (b.kind === "map") {
+    // 地図は埋め込まず、押したときだけ地図のサイトを開く
+    box.append(text("h2", "title"), text("p", "text", "pre"));
+    if (b.text.trim()) box.append(anchor(h, b.label || "地図で開く", "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(b.text.trim().replace(/\s+/g, " ")), "btn"));
   } else if (b.kind === "gallery") {
     if (b.title) box.append(text("h2", "title"));
     const grid = make(h, "div", undefined, null, "gallery");
@@ -216,6 +221,29 @@ function siteStyle(theme, root) {
   ].join("\n");
 }
 
+// 公開する前に直したほうがよい所
+function siteProblems(content) {
+  const slugs = new Set(content.pages.map((p) => "page:" + p.slug)), found = [];
+  for (const p of content.pages) {
+    const say = (text) => found.push("「" + p.title + "」: " + text);
+    if (!p.description) say("ページの説明がありません / no page description");
+    if (!p.blocks.length) say("部品がありません / the page is empty");
+    p.blocks.forEach((b, i) => {
+      const at = i + 1 + "番目の" + KINDS[b.kind].split(" / ")[0] + ": ";
+      if ((b.kind === "image" || b.kind === "split") && !b.media) say(at + "写真がありません / no photo");
+      if (b.kind === "image" && b.media && !b.title) say(at + "写真の説明(代替文字)がありません / no alt text");
+      if ((b.kind === "button" || b.kind === "contact" || ((b.kind === "hero" || b.kind === "split") && b.label)) && !b.link) say(at + "ボタンのリンク先がありません / the button has no link");
+      if (b.kind === "video" && !b.video && !b.media) say(at + "動画がありません / no video");
+      for (const link of [b.link, ...b.items.map((x) => x.link)]) {
+        if (!link) continue;
+        if (link.startsWith("page:") && !slugs.has(link)) say(at + "無いページへのリンクです / links to a missing page");
+        if (/@example\.(com|jp)$/.test(link)) say(at + "見本のメールアドレスのままです / still the sample e-mail address");
+      }
+    });
+  }
+  return found;
+}
+
 // 書き出すファイルの一覧 [名前, 内容]。media(番号) は { name, bytes } を返す
 async function siteFiles(name, content, media, records) {
   const files = [], assets = new Map(), tables = new Map(), rules = new Map();
@@ -223,6 +251,7 @@ async function siteFiles(name, content, media, records) {
     for (const id of [b.media, ...b.items.map((i) => i.media)]) if (id && !assets.has(id)) assets.set(id, await media(id));
     if (b.kind === "records" && b.app && !tables.has(b.app)) tables.set(b.app, await records(b.app));
   }
+  if (content.icon) assets.set(content.icon, await media(content.icon));
   const file = (slug) => slug + ".html";
   // 最初のページは、名前にかかわらず index.html
   const slugs = new Map(content.pages.map((p, i) => [p.slug, i ? p.slug : "index"]));
@@ -248,7 +277,10 @@ async function siteFiles(name, content, media, records) {
     css.rel = "stylesheet"; css.setAttribute("href", "style.css");
     const title = doc.createElement("title");
     title.textContent = i ? p.title + " | " + name : name;
-    doc.head.replaceChildren(meta({ charset: "utf-8" }), meta({ name: "viewport", content: "width=device-width, initial-scale=1" }), title, css);
+    doc.head.replaceChildren(meta({ charset: "utf-8" }), meta({ name: "viewport", content: "width=device-width, initial-scale=1" }), title, css,
+      meta({ property: "og:title", content: title.textContent }), meta({ property: "og:type", content: "website" }));
+    if (p.description) doc.head.append(meta({ name: "description", content: p.description }), meta({ property: "og:description", content: p.description }));
+    if (content.icon) { const icon = doc.createElement("link"); icon.rel = "icon"; icon.setAttribute("href", "media/" + assets.get(content.icon).name); doc.head.append(icon); }
     doc.body.className = "site";
     const main = doc.createElement("main");
     main.append(...p.blocks.map((b) => renderBlock(h, b)));
