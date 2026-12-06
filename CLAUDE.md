@@ -382,3 +382,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化と、表・サイト画面を利用者の権限に合わせることです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: improve the website builder and make the sheet and site pages follow user permissions. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone ホームページビルダー: 写真ギャラリーと部品の貼り付け / RKintone website builder: photo gallery and block paste
+
+**日本語**
+- RKintone(9978355)に「写真ギャラリー」の部品を足しました。写真はまとめて選べます(1部品30枚まで)。公開ページでは写真を押すと大きく表示し、もう一度押すと戻ります。スクリプトは使いません。
+- 部品を Ctrl+C / Ctrl+V(またはボタン)でコピー・貼り付けできます。別のページや別のサイトにも貼れます。「ページを複製」も足しました。
+- 実測: cargo test 全件、数式・グラフの試験が成功。ブラウザで、2枚の写真の追加、コピーと貼り付け(キー操作はスクリプトから送信)、ページの複製、保存、書き出し内容、拡大表示を確認しました。
+- 未確認: 実物のキーボードとマウス、実機のスマホ、書き出した ZIP を別の Web サーバーに置いた表示。
+
+**English**
+- RKintone (9978355) gains a photo gallery block. Several photos can be picked at once (up to 30 per block). On the published page, clicking a photo enlarges it and clicking again closes it, without any script.
+- Blocks can be copied and pasted with Ctrl+C / Ctrl+V (or buttons), also across pages and sites. A "duplicate page" button was added.
+- Measured: all cargo tests and the formula/chart tests pass. In the browser: adding two photos, copy and paste (key events sent by script), page duplication, saving, export contents and the enlarged view were checked.
+- Unverified: a physical keyboard and mouse, a real phone, and the exported ZIP served by another web server.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーのさらなる強化と、表・サイト画面を利用者の権限に合わせることです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work, and make the sheet and site pages follow user permissions. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
