@@ -478,3 +478,23 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone ホームページビルダー: 地図・ページの説明・アイコン・公開前チェック / RKintone website builder: map, descriptions, icon, pre-publish check
+
+**日本語**
+- RKintone(38e679f)に「地図」の部品を足しました。住所と「地図で開く」ボタンを表示します。地図は埋め込まず、押したときだけ地図のサイトを開きます。
+- ページごとの説明(検索や共有で出る文)と、タブの小さな絵(PNG)を設定でき、書き出す HTML に入ります。
+- 「公開前チェック」で、説明の無いページ、写真や代替文字の無い部品、リンク先の無いボタン、見本のメールアドレスなどを一覧にします。
+- 実測: cargo test 全件成功。実ブラウザで追加・保存・チェックの表示と、書き出した HTML の内容を確認しました。
+- 未確認: 実際の検索結果や共有での見え方、公開した Web サーバーでの表示。地図のリンクは開いて確かめていません。
+
+**English**
+- RKintone (38e679f) gains a map block showing an address and an "open in maps" button. No map is embedded; the map site opens only when clicked.
+- Each page can have a description (used by search and sharing) and the site a tab icon (PNG); both go into the exported HTML.
+- "Pre-publish check" lists pages without descriptions, blocks missing photos or alt text, buttons without links, sample e-mail addresses and so on.
+- Measured: all cargo tests pass. In a real browser adding, saving, the check output and the exported HTML were verified.
+- Unverified: how search results and sharing actually look, display on a published web server; the map link was not opened.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の一覧の絞り込みと通知など kintone 相当の残り機能です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: remaining kintone-like features in RKintone such as saved list filters and notifications. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
