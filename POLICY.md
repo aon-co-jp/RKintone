@@ -720,3 +720,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-07 13:00。まず RKintone と pl2pl の CI を確認し、次は xlsx への `hide_grid` の引き継ぎ、`Tab(n)`、RKintone 側の UI 操作対応、PHP の実行確認(許可が必要)です。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone` and `runo`, read the end of `runo/PORTING.md`. Deadline 2026-12-07 13:00. Check CI of RKintone and pl2pl first, then carry `hide_grid` into xlsx, `Tab(n)`, RKintone-side UI call support, PHP run check (needs permission). Verify before done, no secrets, no new REST, update four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
+
+## 2026-12-06 シャットダウン前: RKintone の「DB 登録・追加登録・削除」の設計(未実装) / Pre-shutdown: DB entry, add and delete for RKintone sites (design only, not built)
+
+**日本語**
+- 依頼: WEBサイトビルダーに、データベース(RKintone のアプリ)への登録・追加登録・削除など、普通の WEB サイトに要る機能を載せる。**コードはまだ書いていない**(読んで設計しただけ)。
+- 設計(次回の最初の作業): (1) 部品に `entry`(登録フォーム。アプリの項目から入力欄を作る)と `board`(登録データの一覧と削除ボタン)を追加(`src/site.rs` の `Kind`、`src/web/sitecore.js` の描画、設定欄は `src/web/site.js`)。(2) 動作は `sitecore.js` の `bindDatabase(root, call)` 1 つにまとめ、ビルダーの画面では `site.js` の `call` を、書き出したサイトでは `db.js`(同じ関数の文字列)を使う。呼ぶのは既存の Connect の `rkintone.Records/Add`・`List`・`Delete` だけで、新しい REST は作らない。(3) 公開サイトで誰でも書けると危ないので、次の段階で、書き出しに入れるサーバー(Rust・Go)に、許可した操作だけを通す窓口(Add・List・Delete と本文64KiB上限)を付ける。FastAPI・PHP は最後。(4) 試験: ビルダーで登録→一覧に出る→削除、書き出したサイトで同じ操作。
+- 現状: `siteFiles(name, content, media, records)` の呼び出しは `site.js:473` の 1 か所。編集画面の描画は `drawCanvas`(`site.js`)。
+- 確認: ループは 12/7 13:00 を待たずに止めた(所有者のシャットダウン)。直前の commit(RKintone 1535a7b と文書 431938c、pl2pl 側の文書)は push と VPS 反映済み。罫線機能の CI は未確認。
+
+**English**
+- Request: give the website builder the features a normal site needs against the database (an RKintone app): register, add more, delete. **No code was written yet** (only reading and design).
+- Design (first task next time): (1) add `entry` (a form built from the app's fields) and `board` (the stored data with delete buttons) blocks (`Kind` in `src/site.rs`, rendering in `src/web/sitecore.js`, settings in `src/web/site.js`). (2) Put the behavior in one function `bindDatabase(root, call)` in `sitecore.js`: the builder passes `site.js`'s `call`; exported sites ship `db.js` (the same function as text). Only existing Connect calls `rkintone.Records/Add`, `List` and `Delete` are used; no new REST. (3) A public site must not let anyone write anything, so the next stage adds, to the exported Rust and Go servers, a gate that passes only those operations with a 64 KiB body limit; FastAPI and PHP last. (4) Tests: in the builder add, see it listed, delete; the same on an exported site.
+- State: `siteFiles(name, content, media, records)` has one caller (`site.js:473`); the editor draws in `drawCanvas` (`site.js`).
+- Status: the loop was stopped before 12/7 13:00 because the owner is shutting down. The last commits (RKintone 1535a7b with docs 431938c, plus the pl2pl-side docs) are pushed and deployed to the VPS. The CI of the gridline commit is unchecked.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`runo` を clone し、`runo/PORTING.md` の末尾「シャットダウン前」を読んでください。まず RKintone と pl2pl の CI を確認し、次に RKintone のサイトビルダーへ `entry`(登録フォーム)と `board`(一覧と削除)の部品を、`bindDatabase` と既存の Connect(`Records/Add・List・Delete`)で実装し、ビルダーで登録・一覧・削除を実ブラウザで確認してください。そのあと書き出しサーバーの窓口、xlsx への `hide_grid` の引き継ぎ、`Tab(n)`、PHP の実行確認(許可が必要)です。実測してから完了、秘密は書かず、新しい REST は作らない。毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone` and `runo` and read "シャットダウン前" at the end of `runo/PORTING.md`. Check the CI of RKintone and pl2pl, then build the `entry` and `board` blocks in the RKintone site builder with `bindDatabase` and the existing Connect calls (`Records/Add`, `List`, `Delete`), verifying add, list and delete in a real browser. Then the export-server gate, carrying `hide_grid` into xlsx, `Tab(n)`, and the PHP run check (needs permission). Verify before done, no secrets, no new REST, update the four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
