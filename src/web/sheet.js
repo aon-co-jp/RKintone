@@ -121,6 +121,7 @@ function borders(kind) {
       if (value) cell(y, x).style[s] = value; else delete cell(y, x).style[s];
     }
   };
+  if (kind === "align" || kind === "restyle") return alignBorders(kind, line, edge, opposite, next);
   for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
     const sides = { top: r === r1, bottom: r === r2, left: c === c1, right: c === c2 };
     for (const [side, outer] of Object.entries(sides)) {
@@ -129,6 +130,25 @@ function borders(kind) {
     }
   }
   change(next);
+}
+
+// 隣り合うマスの同じ辺がくい違っているところを、線のあるほうにそろえる(align)。
+// restyle は、選んだ範囲の線を今選んでいる線の種類と色に直す。どちらも辺の両側を同じにする。
+function alignBorders(kind, line, edge, opposite, next) {
+  const { r1, r2, c1, c2 } = bounds(), same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+  let fixed = 0;
+  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) for (const [side, [dy, dx, back]] of Object.entries(opposite)) {
+    const y = r + dy, x = c + dx;
+    if (y < 0 || x < 0 || y >= ROWS || x >= COLS) continue;
+    const mine = get(name(r, c)) && get(name(r, c)).style && get(name(r, c)).style[side];
+    const theirs = get(name(y, x)) && get(name(y, x)).style && get(name(y, x)).style[back];
+    const keep = kind === "restyle" ? (mine || theirs ? line : null) : (mine || theirs);
+    if (!keep || (same(mine, keep) && same(theirs, keep))) continue;
+    edge(r, c, side, keep); fixed++;
+  }
+  if (!fixed) return say(kind === "restyle" ? "直す線はありません / No lines to restyle" : "くい違っている線はありません / No mismatched lines");
+  change(next);
+  say(fixed + " 辺をそろえました / Aligned " + fixed + " edges");
 }
 
 // ── 行と列の挿入・削除、並べ替え、下へのコピー ──
@@ -159,7 +179,7 @@ function structure(axis, sign) {
 }
 function newLayout() {
   const l = clone(sheet.layout) || {};
-  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [], rules: l.rules || [], charts: l.charts || [] };
+  return { widths: l.widths || {}, heights: l.heights || {}, freeze_rows: l.freeze_rows || 0, freeze_cols: l.freeze_cols || 0, print: l.print || "", merges: l.merges || [], rules: l.rules || [], charts: l.charts || [], hide_grid: Boolean(l.hide_grid) };
 }
 // 挿入・削除に合わせて、列幅か行高の番号をずらす
 function shiftLayout(axis, at, count) {
@@ -247,6 +267,7 @@ function arrange() {
   spread();
   const layout = (sheet && sheet.layout) || {}, widths = layout.widths || {}, heights = layout.heights || {};
   const table = $("table"), head = table.tHead.rows[0], rows = table.tBodies[0].rows;
+  table.classList.toggle("nogrid", Boolean(layout.hide_grid)); $("grid").checked = !layout.hide_grid;
   for (let c = 0; c < COLS; c++) {
     const w = widths[String.fromCharCode(65 + c)], px = w ? w + "px" : "";
     for (const cell of [head.cells[c + 1], ...tds.map((r) => r[c])]) Object.assign(cell.style, { width: px, minWidth: px, maxWidth: px });
@@ -822,7 +843,11 @@ $("sortdown").onclick = () => sortRows(-1);
 $("filldown").onclick = fillDown;
 $("filter").onclick = () => run(setFilter);
 $("unfilter").onclick = clearFilter;
-$("grid").onchange = () => $("table").classList.toggle("nogrid", !$("grid").checked);
+$("grid").onchange = () => {
+  if (!sheet) return $("table").classList.toggle("nogrid", !$("grid").checked);
+  const layout = newLayout(); layout.hide_grid = !$("grid").checked;
+  change({}, layout);
+};
 $("undo").onclick = undo; $("redo").onclick = redo;
 $("form").onclick = () => run(form);
 $("printsetup").onclick = () => run(printSetup);

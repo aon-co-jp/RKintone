@@ -277,7 +277,7 @@ async fn sheet_layout_and_formats_are_checked_and_kept() {
     call(&app, "Sheets/Create", json!({ "name": "s" })).await;
     let cells = json!({ "A1": { "value": "5", "style": { "format": "yen" } } });
     assert_eq!(call(&app, "Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": cells })).await.0, 200);
-    let layout = json!({ "widths": { "A": 120 }, "heights": { "2": 40 }, "freeze_rows": 1, "freeze_cols": 1 });
+    let layout = json!({ "widths": { "A": 120 }, "heights": { "2": 40 }, "freeze_rows": 1, "freeze_cols": 1, "hide_grid": true });
     assert_eq!(call(&app, "Sheets/Layout", json!({ "sheet": 1, "layout": layout })).await.0, 200);
     for bad in [json!({ "widths": { "AA": 100 } }), json!({ "widths": { "A": 5 } }), json!({ "heights": { "201": 40 } }), json!({ "freeze_rows": 11 })] {
         assert_eq!(call(&app, "Sheets/Layout", json!({ "sheet": 1, "layout": bad })).await.0, 400);
