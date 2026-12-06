@@ -6,6 +6,7 @@ pub mod calc;
 pub mod csv;
 pub mod generate;
 pub mod kintone;
+pub mod kintone_views;
 pub mod media;
 pub mod package;
 pub mod process;
@@ -241,6 +242,8 @@ struct KintoneImport {
     csv: Option<String>,
     #[serde(default)]
     status: Option<Value>,
+    #[serde(default)]
+    views: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -421,6 +424,9 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
             if let Some(status) = &q.status {
                 imported.add_process(status)?;
             }
+            if let Some(views) = &q.views {
+                imported.add_views(views)?;
+            }
             store.write(|d| d.add_imported(q.name, imported))
         }
         "rkintone.Kintone/Export" => {
@@ -433,7 +439,7 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
                     warnings.extend(notes);
                     process
                 });
-                Ok(json!({ "definition": definition, "records": records, "csv": csv::export(app), "process": process, "warnings": warnings }))
+                Ok(json!({ "definition": definition, "records": records, "csv": csv::export(app), "process": process, "views": kintone::views(app), "warnings": warnings }))
             })
         }
         "rkintone.Kintone/Pull" => {

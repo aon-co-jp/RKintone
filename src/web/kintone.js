@@ -36,6 +36,8 @@ $("kimport").onclick = () => run(async () => {
   }
   const status = $("kstatus").files[0];
   if (status) body.status = JSON.parse(await utf8(status));
+  const views = $("kviews").files[0];
+  if (views) body.views = JSON.parse(await utf8(views));
   warn([]);
   await imported(await call("Kintone/Import", body));
 });
@@ -46,7 +48,8 @@ $("kexport").onclick = () => run(async () => {
     ["kintone-fields.json", JSON.stringify(result.definition, null, 2)],
     ["records.json", JSON.stringify({ records: result.records }, null, 2)],
     ["records.csv", "﻿" + result.csv],
-    ["README.txt", readme + (result.process ? "3. process.json はプロセス管理の設定です(API: PUT /k/v1/preview/app/status.json)。\n" : "")],
+    ["README.txt", readme + (result.process ? "- process.json はプロセス管理の設定です(API: PUT /k/v1/preview/app/status.json)。\n" : "") + (result.views ? "- views.json は一覧の設定です(API: PUT /k/v1/preview/app/views.json)。\n" : "")],
+    ...(result.views ? [["views.json", JSON.stringify(result.views, null, 2)]] : []),
     ...(result.process ? [["process.json", JSON.stringify(result.process, null, 2)]] : []),
   ]), "application/zip");
   warn(result.warnings);
