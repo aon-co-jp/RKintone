@@ -22,6 +22,7 @@ body { font-family: sans-serif; margin: 8px; }
 #canvas [contenteditable] { cursor: text; min-width: 1em; }
 #canvas [contenteditable]:focus { outline: 1px solid #ff8c00; background: rgba(255,255,255,.4); }
 #canvas .movie { pointer-events: none; }
+#canvas .gallery figcaption { min-height: 1.5em; }
 #canvas .hint { color: #888; border: 1px dashed #aaa; padding: 12px; }
 #canvas .end { min-height: 60px; text-align: center; color: #999; font-size: .85rem; padding: 20px; }
 #canvas .end.over { background: #ffe8cc; }

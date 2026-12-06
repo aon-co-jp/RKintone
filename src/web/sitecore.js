@@ -2,7 +2,7 @@
 // ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
-  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
   records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
 function newBlock(kind) {
@@ -19,6 +19,7 @@ function newBlock(kind) {
   if (kind === "spacer") b.size = 40;
   if (kind === "split") Object.assign(b, { title: "私たちについて", text: "写真の横に説明を書きます。", align: "left" });
   if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
+  if (kind === "gallery") b.title = "ギャラリー";
   return b;
 }
 
@@ -118,6 +119,24 @@ function renderBlock(h, b) {
       grid.append(card);
     }
     box.append(grid);
+  } else if (b.kind === "gallery") {
+    if (b.title) box.append(text("h2", "title"));
+    const grid = make(h, "div", undefined, null, "gallery");
+    for (const item of b.items) {
+      if (!item.media) continue;
+      const shot = make(h, "figure"), caption = make(h, "figcaption", item.title);
+      h.edit(caption, item, "title");
+      if (h.editing) shot.append(image(h, item.media, item.title), caption);
+      else {
+        // 写真を押すと大きく表示し、もう一度押すと戻る(スクリプトは使わない)
+        const zoom = make(h, "label"), check = make(h, "input", undefined, null, "zoom");
+        check.setAttribute("type", "checkbox");
+        zoom.append(check, image(h, item.media, item.title));
+        shot.append(zoom, caption);
+      }
+      grid.append(shot);
+    }
+    box.append(grid.childElementCount ? grid : make(h, "p", "(右の欄で写真を追加します / Add photos)", null, "hint"));
   } else if (b.kind === "split") {
     // そろえが右なら、写真を右に置く
     const row = make(h, "div", undefined, null, b.align === "right" ? "split reverse" : "split"), side = make(h, "div"), words = make(h, "div");
@@ -188,6 +207,10 @@ function siteStyle(theme, root) {
     r(".split") + "{display:flex;flex-wrap:wrap;gap:20px;align-items:center}", r(".split.reverse") + "{flex-direction:row-reverse}", r(".split > div") + "{flex:1 1 260px;min-width:0}",
     r(".toggle") + "{position:absolute;opacity:0;width:1px;height:1px}", r(".menu") + "{display:none;margin-left:auto;cursor:pointer;border:1px solid #fff;border-radius:6px;padding:2px 10px}", r(".toggle:focus-visible + .menu") + "{outline:2px solid #fff}",
     "@container (max-width:600px){" + r(".menu") + "{display:block}" + r("header nav") + "{display:none;flex-basis:100%;flex-direction:column}" + r(".toggle:checked ~ nav") + "{display:flex}}",
+    r(".gallery") + "{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}", r(".gallery figure") + "{margin:0;text-align:center;font-size:.9em}",
+    r(".gallery img") + "{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}", r(".gallery label") + "{display:block;cursor:zoom-in}",
+    r(".zoom") + "{position:absolute;opacity:0;width:1px;height:1px}", r(".zoom:focus-visible + img") + "{outline:3px solid " + theme.accent + "}",
+    r(".zoom:checked + img") + "{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;background:rgba(0,0,0,.92);z-index:10;cursor:zoom-out}",
     r(".faq") + "{border-bottom:1px solid #ccc;padding:8px 0}", r(".question") + "{font-weight:bold;cursor:pointer}",
     r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
   ].join("\n");
