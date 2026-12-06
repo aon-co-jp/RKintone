@@ -37,6 +37,12 @@ price,金額,number</textarea></p>
     <p>名前 / Name: <input id="viewname"> <button type="button" id="viewsave">保存 / Save</button> <button type="button" id="viewdelete">選んでいる一覧を削除 / Delete</button></p>
   </details>
   <table border="1"><thead></thead><tbody></tbody></table>
+  <details id="calendar"><summary>カレンダー / Calendar</summary>
+    <p>日付の項目 / Date field: <select id="calfield"></select>
+    <button type="button" id="calprev">◀ 前の月 / Prev</button> <strong id="calmonth"></strong> <button type="button" id="calnext">次の月 / Next ▶</button>
+    日付を押すと、その日の新しいレコードを書けます。一覧と検索で表示中のレコードが対象です。</p>
+    <table class="calendar"><thead></thead><tbody></tbody></table>
+  </details>
   <details id="summary"><summary>集計 / Totals</summary>
     <p>まとめる項目 / Group by: <select id="group"></select> 日付は月ごとです。保存されている全レコードが対象です。<br>
     グラフの項目 / Chart: <select id="chartfield"></select> <select id="chartvalue"><option value="sum">合計 / Sum</option><option value="average">平均 / Average</option><option value="min">最小 / Min</option><option value="max">最大 / Max</option></select></p>
