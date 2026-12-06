@@ -223,6 +223,8 @@ struct KintoneImport {
     records: Option<Value>,
     #[serde(default)]
     csv: Option<String>,
+    #[serde(default)]
+    status: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -392,15 +394,23 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
                 (None, Some(c)) => kintone::csv_records(c)?,
                 (None, None) => Vec::new(),
             };
-            let imported = kintone::convert(&q.definition, &records)?;
+            let mut imported = kintone::convert(&q.definition, &records)?;
+            if let Some(status) = &q.status {
+                imported.add_process(status)?;
+            }
             store.write(|d| d.add_imported(q.name, imported))
         }
         "rkintone.Kintone/Export" => {
             let q: AppId = parse(body)?;
             store.read(|d| {
                 let app = d.app(q.app)?;
-                let (definition, records, warnings) = kintone::export(app);
-                Ok(json!({ "definition": definition, "records": records, "csv": csv::export(app), "warnings": warnings }))
+                let (definition, records, mut warnings) = kintone::export(app);
+                let process = app.process.as_ref().map(|p| {
+                    let (process, notes) = kintone::export_process(p);
+                    warnings.extend(notes);
+                    process
+                });
+                Ok(json!({ "definition": definition, "records": records, "csv": csv::export(app), "process": process, "warnings": warnings }))
             })
         }
         "rkintone.Kintone/Pull" => {

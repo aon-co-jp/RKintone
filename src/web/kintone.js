@@ -34,6 +34,8 @@ $("kimport").onclick = () => run(async () => {
     const text = await utf8(records);
     if (/\.csv$/i.test(records.name)) body.csv = text; else body.records = JSON.parse(text);
   }
+  const status = $("kstatus").files[0];
+  if (status) body.status = JSON.parse(await utf8(status));
   warn([]);
   await imported(await call("Kintone/Import", body));
 });
@@ -44,7 +46,8 @@ $("kexport").onclick = () => run(async () => {
     ["kintone-fields.json", JSON.stringify(result.definition, null, 2)],
     ["records.json", JSON.stringify({ records: result.records }, null, 2)],
     ["records.csv", "﻿" + result.csv],
-    ["README.txt", readme],
+    ["README.txt", readme + (result.process ? "3. process.json はプロセス管理の設定です(API: PUT /k/v1/preview/app/status.json)。\n" : "")],
+    ...(result.process ? [["process.json", JSON.stringify(result.process, null, 2)]] : []),
   ]), "application/zip");
   warn(result.warnings);
 });
