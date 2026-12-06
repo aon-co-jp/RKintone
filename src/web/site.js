@@ -469,7 +469,8 @@ async function exportSite() {
     return { name: id + "." + extensions[info.type], bytes: new Uint8Array(await new Blob(parts).arrayBuffer()) };
   };
   status("書き出し中 / Exporting");
-  const files = await siteFiles(doc.name, doc.content, media, loadRows);
+  const chosen = [...document.querySelectorAll("#stacks input:checked")].map((i) => i.value);
+  const files = withStacks(await siteFiles(doc.name, doc.content, media, loadRows), chosen);
   save(doc.name + ".zip", zip(files), "application/zip");
   status("書き出しました。ZIP の中身を、そのまま Web サーバーへ置けます / Exported");
 }
