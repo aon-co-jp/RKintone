@@ -672,6 +672,14 @@ function buildPrint(s) {
   for (let r = r1; r <= r2; r++) if (!hidden.has(r)) row(r < r1 + repeat ? thead : tbody, r);
   if (s.footer) note(table.createTFoot(), s.footer, "footline");
   area.replaceChildren(table);
+  // 表の下に置いたグラフは、表の後に印刷する
+  if (s.charts) for (const chart of (sheet.layout && sheet.layout.charts) || []) {
+    const [from, to] = chart.range.split(":").map(position), data = chartData(chartRows({ r1: from[0], r2: to[0], c1: from[1], c2: to[1] }));
+    if (!data) continue;
+    const figure = document.createElement("figure");
+    figure.append(drawChartSvg(data, chart.kind));
+    area.append(figure);
+  }
   let scale = Math.max(25, Math.min(200, Number(s.scale) || 100)) / 100;
   if (s.fit) {
     area.style.cssText = "display:block;position:absolute;visibility:hidden";
@@ -701,7 +709,7 @@ async function printSetup() {
   const close = document.createElement("button");
   close.textContent = "閉じる / Close";
   const box = document.createElement("dialog");
-  box.append(close, table.cloneNode(true));
+  box.append(close, ...[...$("printarea").children].map((e) => e.cloneNode(true)));
   box.id = "previewbox";
   close.onclick = () => box.remove();
   box.onclose = () => box.remove();
