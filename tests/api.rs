@@ -391,6 +391,11 @@ async fn code_generation_splits_or_joins_and_escapes() {
     assert_eq!(names, ["README.md", "app.js", "app.json", "app.ts", "index.html", "main.py", "requirements.txt", "schema.sql", "style.css", "tsconfig.json"]);
     assert!(!split["files"]["index.html"].as_str().unwrap().contains("</script><b>"));
     assert_eq!(split["files"]["schema.sql"], "CREATE TABLE app1 (id BIGINT PRIMARY KEY, f0 TEXT)\n");
+    let (status, served) = ask(json!(["rust", "go"]), "split", json!(["ja"])).await;
+    assert_eq!(status, 200, "{served}");
+    let names: Vec<&String> = served["files"].as_object().unwrap().keys().collect();
+    assert_eq!(names, ["Cargo.toml", "README.md", "app.js", "app.json", "go.mod", "index.html", "main.go", "src/main.rs", "style.css"]);
+    assert!(served["files"]["src/main.rs"].as_str().unwrap().contains("127.0.0.1:8000") && served["files"]["main.go"].as_str().unwrap().contains("127.0.0.1:8000"));
     let (_, single) = ask(json!(["html"]), "single", json!(["ko"])).await;
     let files = single["files"].as_object().unwrap();
     assert_eq!(files.keys().collect::<Vec<_>>(), ["README.md", "index.html"]);

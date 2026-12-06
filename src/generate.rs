@@ -10,6 +10,9 @@ const APP_TS: &str = include_str!("export/app.ts");
 /// `app.ts` から型を除いたもの(`scripts/build-export.mjs` で作る)
 const APP_JS: &str = include_str!("export/app.js");
 const MAIN_PY: &str = include_str!("export/main.py");
+const MAIN_RS: &str = include_str!("export/main.rs");
+const MAIN_GO: &str = include_str!("export/main.go");
+const CARGO_TOML: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\naxum = \"0.8\"\nserde_json = \"1\"\ntokio = { version = \"1\", features = [\"rt-multi-thread\", \"macros\", \"net\"] }\n";
 const FORMULA_JS: &str = include_str!("web/formula.js");
 const VIEW_JS: &str = include_str!("export/view.js");
 const STYLE_CSS: &str = "body { background: #f8f9fa; }\ntd, th { white-space: pre-wrap; }\n";
@@ -23,6 +26,10 @@ pub enum Target {
     TypeScript,
     /// Python(FastAPI)と aruaru-db
     Python,
+    /// Rust(axum)。レコードは data.json に保存する
+    Rust,
+    /// Go(標準ライブラリだけ)。レコードは data.json に保存する
+    Go,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -106,13 +113,27 @@ impl Data {
         if app.fields.iter().any(|f| matches!(f.kind, FieldType::Photo | FieldType::Video)) {
             readme.push_str("写真・動画の項目は、出力したアプリでは URL を入れる文字の欄です(アップロードはありません)。\nPhoto and video fields become URL text fields in the generated app (no uploads).\n\n");
         }
-        if has(Target::Html) || has(Target::Python) {
+        let served = has(Target::Python) || has(Target::Rust) || has(Target::Go);
+        if has(Target::Html) || served {
             page(APP_HTML, &mut files, request.layout, &config, STYLE_CSS, APP_JS, "style.css", "app.js");
         }
         if has(Target::TypeScript) {
             files.insert("app.ts".into(), APP_TS.into());
             files.insert("tsconfig.json".into(), "{ \"compilerOptions\": { \"target\": \"es2022\", \"strict\": true, \"lib\": [\"es2022\", \"dom\"] }, \"files\": [\"app.ts\"] }\n".into());
             readme.push_str("- TypeScript: `tsc` で `app.ts` から `app.js` を作れます / `tsc` builds `app.js` from `app.ts`.\n");
+        }
+        if has(Target::Rust) || has(Target::Go) {
+            files.insert("app.json".into(), format!("{config}\n"));
+        }
+        if has(Target::Rust) {
+            files.insert("Cargo.toml".into(), CARGO_TOML.into());
+            files.insert("src/main.rs".into(), MAIN_RS.into());
+            readme.push_str("- Rust / axum(レコードは data.json):\n\n```\ncargo run --release\n```\n\n");
+        }
+        if has(Target::Go) {
+            files.insert("go.mod".into(), "module app\n\ngo 1.21\n".into());
+            files.insert("main.go".into(), MAIN_GO.into());
+            readme.push_str("- Go(レコードは data.json):\n\n```\ngo run .\n```\n\n");
         }
         if has(Target::Python) {
             let columns: String = (0..app.fields.len()).map(|i| format!(", f{i} TEXT")).collect();
@@ -122,8 +143,10 @@ impl Data {
             files.insert("requirements.txt".into(), "fastapi>=0.115,<1\nuvicorn>=0.30,<1\npsycopg[binary]>=3.2,<4\n".into());
             readme.push_str("- Python / FastAPI / aruaru-db:\n\n```\npip install -r requirements.txt\nDATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/aruaru uvicorn main:app --host 127.0.0.1 --port 8000\n```\n\n");
             readme.push_str("利用者の認証はありません。手元(127.0.0.1)だけで使ってください。レコードは出力に含みません。\nNo user authentication; keep it on 127.0.0.1. Records are not included.\n");
+        } else if has(Target::Rust) || has(Target::Go) {
+            readme.push_str("http://127.0.0.1:8000/ で開きます。利用者の認証はありません。手元(127.0.0.1)だけで使ってください。レコードは出力に含みません。\nOpen http://127.0.0.1:8000/. No user authentication; keep it on 127.0.0.1. Records are not included.\n");
         } else {
-            readme.push_str("画面だけの出力です。動かすには Python の出力も選んでください。\nScreen only; also choose the Python output to run it.\n");
+            readme.push_str("画面だけの出力です。動かすには Python・Rust・Go のどれかの出力も選んでください。\nScreen only; also choose the Python, Rust or Go output to run it.\n");
         }
         readme.push_str("\nBootstrap 5.3.3 は CDN(jsDelivr)から読み込みます / Bootstrap is loaded from a CDN.\n");
         files.insert("README.md".into(), readme);
