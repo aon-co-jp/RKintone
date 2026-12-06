@@ -76,6 +76,14 @@ function move(from, to) {
 const up = (i) => move(i, i - 1), down = (i) => move(i, i + 2);
 function duplicate(i) { change(() => { current().blocks.splice(i + 1, 0, copy(current().blocks[i])); selected = i + 1; }); }
 function erase(i) { change(() => { current().blocks.splice(i, 1); selected = -1; }); }
+// 部品の控え。別のページや別のサイトにも貼り付けられる
+let clipboard = null;
+function copyBlock(i) { clipboard = copy(current().blocks[i]); say("部品を控えました。Ctrl+V で貼り付けます / Block copied"); drawPanel(); }
+function pasteBlock() {
+  if (!clipboard) return;
+  const blocks = current().blocks, at = selected >= 0 ? selected + 1 : blocks.length;
+  change(() => { blocks.splice(at, 0, copy(clipboard)); selected = at; });
+}
 
 const PHOTOS = "image/png,image/jpeg,image/gif,image/webp";
 async function place(target, b, file) {
@@ -210,9 +218,9 @@ function link(label, holder) {
   wrap.append(target, select("ページへのリンク / Link to a page", (holder.link || "").startsWith("page:") ? holder.link : "", [["", "—"], ...doc.content.pages.map((p) => ["page:" + p.slug, p.title])], (v) => change(() => { holder.link = v; })));
   return wrap;
 }
-function choose(accept) {
+function choose(accept, multiple = false) {
   const e = $("file");
-  e.value = ""; e.accept = accept;
+  e.value = ""; e.accept = accept; e.multiple = multiple;
   return new Promise((done) => { e.onchange = () => done(e.files[0]); e.click(); });
 }
 function photo(holder, accept = PHOTOS, label = "写真 / Photo") {
@@ -255,6 +263,23 @@ function cardEditor(b) {
   parts.push(button("カードを追加 / Add a card", () => change(() => b.items.push({ title: "新しいカード", text: "", media: 0, link: "" }))));
   return parts;
 }
+function galleryEditor(b) {
+  const parts = b.items.map((item, i) => {
+    const box = node("fieldset"), row = node("div"); row.className = "row";
+    row.append(button("↑", () => i && change(() => b.items.splice(i - 1, 0, ...b.items.splice(i, 1)))), button("削除 / Delete", () => change(() => b.items.splice(i, 1))));
+    box.append(node("legend", "写真 " + (i + 1)), input("説明 / Caption", item, "title"), photo(item), row);
+    return box;
+  });
+  parts.push(button("写真をまとめて追加 / Add photos", async () => {
+    const target = doc, picker = $("file");
+    const first = await choose(PHOTOS, true), files = first ? [...picker.files] : [];
+    const added = [];
+    for (const file of files.slice(0, 30 - b.items.length)) added.push({ title: file.name.replace(/\.[^.]*$/, "").slice(0, 80), text: "", media: await upload(file), link: "" });
+    if (doc === target && added.length) change(() => b.items.push(...added));
+    if (files.length > added.length) say("1つのギャラリーは30枚までです / At most 30 photos");
+  }));
+  return parts;
+}
 function blockPanel(b) {
   const parts = [node("h2", KINDS[b.kind])], add = (...list) => parts.push(...list);
   const title = (label = "見出し / Title") => input(label, b, "title");
@@ -270,6 +295,7 @@ function blockPanel(b) {
   if (b.kind === "table") add(input("1行に1行、列は | で区切る(1行目が見出し)/ Rows; columns split by |", b, "text", "area"));
   if (b.kind === "cards") add(...cardEditor(b));
   if (b.kind === "faq") add(title(), ...faqEditor(b));
+  if (b.kind === "gallery") add(title(), ...galleryEditor(b));
   if (b.kind === "split") add(photo(b), title(), input("文章 / Text", b, "text", "area"), input("ボタンの文字(空ならボタンなし)/ Button label", b, "label"), link("ボタンのリンク / Button link", b));
   if (b.kind === "video") {
     const url = node("input");
@@ -286,7 +312,7 @@ function blockPanel(b) {
   if (b.kind === "spacer") add(input("高さ / Height", b, "size", "range"));
   if (!["divider", "spacer"].includes(b.kind)) styling(b, parts);
   const row = node("div"); row.className = "row";
-  row.append(button("↑", () => up(selected)), button("↓", () => down(selected)), button("複製 / Duplicate", () => duplicate(selected)), button("削除 / Delete", () => erase(selected)), button("ページの設定へ / Page settings", () => { selected = -1; draw(); }));
+  row.append(button("↑", () => up(selected)), button("↓", () => down(selected)), button("複製 / Duplicate", () => duplicate(selected)), button("コピー / Copy", () => copyBlock(selected)), button("削除 / Delete", () => erase(selected)), button("ページの設定へ / Page settings", () => { selected = -1; draw(); }));
   add(row);
   for (const r of parts.flatMap((p) => [...p.querySelectorAll("input[type=range]")])) { const spacer = b.kind === "spacer"; r.min = spacer ? 8 : 10; r.max = spacer ? 400 : 100; r.value = b.size || (spacer ? 40 : 100); }
   return parts;
@@ -327,6 +353,11 @@ function sitePanel() {
   const pages = select("ページ / Page", String(pageAt), doc.content.pages.map((p, i) => [String(i), p.title]), (v) => { pageAt = Number(v); selected = -1; draw(); });
   const row = node("div"); row.className = "row";
   row.append(button("ページを追加 / Add", () => change(() => { doc.content.pages.push({ slug: unusedSlug("page"), title: "新しいページ", blocks: [] }); pageAt = doc.content.pages.length - 1; })),
+    button("ページを複製 / Duplicate", () => {
+      if (doc.content.pages.length >= 30) throw new Error("ページは30までです / At most 30 pages");
+      change(() => { doc.content.pages.splice(pageAt + 1, 0, Object.assign(copy(page), { slug: unusedSlug("page"), title: page.title + " の写し" })); pageAt++; });
+    }),
+    ...(clipboard ? [button("部品を貼り付け / Paste", pasteBlock)] : []),
     button("前へ / Earlier", () => movePage(pageAt - 1)), button("後へ / Later", () => movePage(pageAt + 1)),
     button("このページを削除 / Delete", () => {
       if (doc.content.pages.length === 1) throw new Error("最後のページは削除できません / A site needs a page");
@@ -425,6 +456,8 @@ document.addEventListener("keydown", (e) => {
   if (mod && key === "z") travel(undoStack, redoStack);
   else if (mod && key === "y") travel(redoStack, undoStack);
   else if (selected >= 0 && mod && key === "d") duplicate(selected);
+  else if (selected >= 0 && mod && key === "c" && !String(getSelection())) copyBlock(selected);
+  else if (clipboard && mod && key === "v") pasteBlock();
   else if (selected >= 0 && key === "delete") erase(selected);
   else if (selected >= 0 && e.altKey && key === "arrowup") up(selected);
   else if (selected >= 0 && e.altKey && key === "arrowdown") down(selected);
