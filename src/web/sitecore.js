@@ -402,18 +402,149 @@ edition = "2021"
 
 [dependencies]
 axum = "0.8"
+serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
 `,
-    "axum/src/main.rs": `//! 書き出したサイトを配る / Serves the exported site (public/).
-use axum::http::{header, HeaderValue};
-use axum::Router;
+    "axum/src/main.rs": `//! 書き出したサイトを配る。登録(Add)・一覧(List)・削除(Delete)だけを受ける窓口つき
+//! / Serves the exported site and accepts only Add, List and Delete on the stored apps.
+use std::sync::{Arc, Mutex};
+
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::routing::post;
+use axum::{Json, Router};
+use serde_json::{json, Value};
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 
+const DB_FILE: &str = "../data/db.json";
+const MAX_RECORDS: usize = 5000;
+type Db = Arc<Mutex<Value>>;
+type Reply = (StatusCode, Json<Value>);
+
+fn reply(status: StatusCode, code: &str, message: &str) -> Reply {
+    (status, Json(json!({ "code": code, "message": message })))
+}
+
+fn load() -> Value {
+    std::fs::read_to_string(DB_FILE).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({}))
+}
+
+fn save(db: &Value) -> std::io::Result<()> {
+    let temp = format!("{DB_FILE}.tmp");
+    std::fs::write(&temp, db.to_string())?;
+    std::fs::rename(temp, DB_FILE)
+}
+
+fn is_date(v: &str) -> bool {
+    let p: Vec<&str> = v.split('-').collect();
+    p.len() == 3
+        && p[0].len() == 4
+        && p[1].len() == 2
+        && p[2].len() == 2
+        && p.iter().all(|x| x.bytes().all(|b| b.is_ascii_digit()))
+        && (1..=12).contains(&p[1].parse::<u32>().unwrap_or(0))
+        && (1..=31).contains(&p[2].parse::<u32>().unwrap_or(0))
+}
+
+fn check(field: &Value, value: &str) -> Result<(), String> {
+    let code = field["code"].as_str().unwrap_or("");
+    if value.chars().count() > 2000 {
+        return Err(format!("{code}: too long"));
+    }
+    match field["type"].as_str().unwrap_or("text") {
+        "number" if value.parse::<f64>().map_or(true, |n| !n.is_finite()) => Err(format!("{code}: not a number")),
+        "date" if !is_date(value) => Err(format!("{code}: not a date (YYYY-MM-DD)")),
+        "choice" if !field["options"].as_array().is_some_and(|o| o.iter().any(|x| x.as_str() == Some(value))) => Err(format!("{code}: not one of the options")),
+        _ => Ok(()),
+    }
+}
+
+async fn records(State(db): State<Db>, Path(method): Path<String>, headers: HeaderMap, body: Bytes) -> Reply {
+    if headers.get("x-rkintone").and_then(|v| v.to_str().ok()) != Some("1") {
+        return reply(StatusCode::FORBIDDEN, "permission_denied", "missing x-rkintone header");
+    }
+    if !headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("application/json")) {
+        return reply(StatusCode::UNSUPPORTED_MEDIA_TYPE, "invalid_argument", "content-type must be application/json");
+    }
+    let Ok(q) = serde_json::from_slice::<Value>(&body) else {
+        return reply(StatusCode::BAD_REQUEST, "invalid_argument", "invalid JSON");
+    };
+    let app = q["app"].as_u64().map(|n| n.to_string()).unwrap_or_default();
+    let mut all = db.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(entry) = all.get_mut(&app) else {
+        return reply(StatusCode::NOT_FOUND, "not_found", "unknown app");
+    };
+    let list = entry["records"].as_array().cloned().unwrap_or_default();
+    match method.as_str() {
+        "List" => {
+            let limit = q["limit"].as_u64().unwrap_or(500).min(500) as usize;
+            let total = list.len();
+            (StatusCode::OK, Json(json!({ "records": list.into_iter().take(limit).collect::<Vec<_>>(), "total": total })))
+        }
+        "Add" => {
+            let Some(values) = q["values"].as_object() else {
+                return reply(StatusCode::BAD_REQUEST, "invalid_argument", "values must be an object");
+            };
+            let fields = entry["fields"].as_array().cloned().unwrap_or_default();
+            for (key, value) in values {
+                let known = fields.iter().find(|f| f["code"].as_str() == Some(key.as_str()));
+                let (Some(field), Some(text)) = (known, value.as_str()) else {
+                    return reply(StatusCode::BAD_REQUEST, "invalid_argument", &format!("{key}: unknown field or not text"));
+                };
+                if !text.is_empty() {
+                    if let Err(message) = check(field, text) {
+                        return reply(StatusCode::BAD_REQUEST, "invalid_argument", &message);
+                    }
+                }
+            }
+            for field in &fields {
+                let code = field["code"].as_str().unwrap_or("");
+                if field["required"].as_bool() == Some(true) && values.get(code).and_then(Value::as_str).unwrap_or("").is_empty() {
+                    return reply(StatusCode::BAD_REQUEST, "invalid_argument", &format!("{code}: required"));
+                }
+            }
+            if list.len() >= MAX_RECORDS {
+                return reply(StatusCode::BAD_REQUEST, "invalid_argument", "too many records");
+            }
+            let id = entry["next"].as_u64().unwrap_or(1).max(1);
+            let record = json!({ "id": id, "values": values });
+            let mut next = list;
+            next.push(record.clone());
+            entry["records"] = Value::Array(next);
+            entry["next"] = json!(id + 1);
+            match save(&all) {
+                Ok(()) => (StatusCode::OK, Json(json!({ "record": record }))),
+                Err(_) => reply(StatusCode::INTERNAL_SERVER_ERROR, "internal", "could not save"),
+            }
+        }
+        "Delete" => {
+            let Some(id) = q["id"].as_u64() else {
+                return reply(StatusCode::BAD_REQUEST, "invalid_argument", "id is required");
+            };
+            let kept: Vec<Value> = list.iter().filter(|r| r["id"].as_u64() != Some(id)).cloned().collect();
+            if kept.len() == list.len() {
+                return reply(StatusCode::NOT_FOUND, "not_found", "no such record");
+            }
+            entry["records"] = Value::Array(kept);
+            match save(&all) {
+                Ok(()) => (StatusCode::OK, Json(json!({}))),
+                Err(_) => reply(StatusCode::INTERNAL_SERVER_ERROR, "internal", "could not save"),
+            }
+        }
+        _ => reply(StatusCode::NOT_FOUND, "not_found", "unknown method"),
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    let db: Db = Arc::new(Mutex::new(load()));
     let app = Router::new()
+        .route("/rkintone.Records/{method}", post(records))
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .with_state(db)
         .fallback_service(ServeDir::new("../public"))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await.expect("bind 127.0.0.1:8080");
@@ -422,20 +553,222 @@ async fn main() {
 `,
   }, "cd axum && cargo run --release"],
   go: ["Go・net/http", {
-    "go/go.mod": "module site\n\ngo 1.21\n",
-    "go/main.go": `// 書き出したサイトを配る / Serves the exported site (public/).
+    "go/go.mod": "module site\n\ngo 1.22\n",
+    "go/main.go": `// 書き出したサイトを配る。登録(Add)・一覧(List)・削除(Delete)だけを受ける窓口つき
+// Serves the exported site and accepts only Add, List and Delete on the stored apps.
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"log"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"unicode/utf8"
 )
 
+const dbFile = "../data/db.json"
+const maxRecords = 5000
+
+var (
+	mu     sync.Mutex
+	db     = map[string]any{}
+	dateRe = regexp.MustCompile("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")
+)
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, code, message string) {
+	reply(w, status, map[string]any{"code": code, "message": message})
+}
+
+func save() error {
+	data, err := json.Marshal(db)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(dbFile+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(dbFile+".tmp", dbFile)
+}
+
+func check(f map[string]any, value string) error {
+	code, _ := f["code"].(string)
+	if utf8.RuneCountInString(value) > 2000 {
+		return errors.New(code + ": too long")
+	}
+	switch kind, _ := f["type"].(string); kind {
+	case "number":
+		if n, err := strconv.ParseFloat(value, 64); err != nil || n != n || n-n != 0 {
+			return errors.New(code + ": not a number")
+		}
+	case "date":
+		if !dateRe.MatchString(value) {
+			return errors.New(code + ": not a date (YYYY-MM-DD)")
+		}
+	case "choice":
+		options, _ := f["options"].([]any)
+		for _, o := range options {
+			if s, _ := o.(string); s == value {
+				return nil
+			}
+		}
+		return errors.New(code + ": not one of the options")
+	}
+	return nil
+}
+
+func records(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("x-rkintone") != "1" {
+		fail(w, 403, "permission_denied", "missing x-rkintone header")
+		return
+	}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		fail(w, 415, "invalid_argument", "content-type must be application/json")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			fail(w, 413, "invalid_argument", "body too large")
+		} else {
+			fail(w, 400, "invalid_argument", "could not read the body")
+		}
+		return
+	}
+	var q map[string]any
+	if json.Unmarshal(raw, &q) != nil {
+		fail(w, 400, "invalid_argument", "invalid JSON")
+		return
+	}
+	n, _ := q["app"].(float64)
+	mu.Lock()
+	defer mu.Unlock()
+	entry, ok := db[strconv.FormatInt(int64(n), 10)].(map[string]any)
+	if !ok {
+		fail(w, 404, "not_found", "unknown app")
+		return
+	}
+	list, _ := entry["records"].([]any)
+	switch r.PathValue("method") {
+	case "List":
+		limit := 500
+		if l, ok := q["limit"].(float64); ok && l >= 0 && l < 500 {
+			limit = int(l)
+		}
+		out := list
+		if len(out) > limit {
+			out = out[:limit]
+		}
+		if out == nil {
+			out = []any{}
+		}
+		reply(w, 200, map[string]any{"records": out, "total": len(list)})
+	case "Add":
+		values, ok := q["values"].(map[string]any)
+		if !ok {
+			fail(w, 400, "invalid_argument", "values must be an object")
+			return
+		}
+		fields := map[string]map[string]any{}
+		all, _ := entry["fields"].([]any)
+		for _, x := range all {
+			if f, ok := x.(map[string]any); ok {
+				if code, ok := f["code"].(string); ok {
+					fields[code] = f
+				}
+			}
+		}
+		for key, v := range values {
+			f, known := fields[key]
+			text, isText := v.(string)
+			if !known || !isText {
+				fail(w, 400, "invalid_argument", key+": unknown field or not text")
+				return
+			}
+			if text != "" {
+				if err := check(f, text); err != nil {
+					fail(w, 400, "invalid_argument", err.Error())
+					return
+				}
+			}
+		}
+		for code, f := range fields {
+			if required, _ := f["required"].(bool); required {
+				if text, _ := values[code].(string); text == "" {
+					fail(w, 400, "invalid_argument", code+": required")
+					return
+				}
+			}
+		}
+		if len(list) >= maxRecords {
+			fail(w, 400, "invalid_argument", "too many records")
+			return
+		}
+		next, _ := entry["next"].(float64)
+		if next < 1 {
+			next = 1
+		}
+		record := map[string]any{"id": next, "values": values}
+		entry["records"] = append(list, record)
+		entry["next"] = next + 1
+		if save() != nil {
+			fail(w, 500, "internal", "could not save")
+			return
+		}
+		reply(w, 200, map[string]any{"record": record})
+	case "Delete":
+		id, ok := q["id"].(float64)
+		if !ok {
+			fail(w, 400, "invalid_argument", "id is required")
+			return
+		}
+		kept := []any{}
+		for _, x := range list {
+			if rec, ok := x.(map[string]any); ok {
+				if rid, _ := rec["id"].(float64); rid == id {
+					continue
+				}
+			}
+			kept = append(kept, x)
+		}
+		if len(kept) == len(list) {
+			fail(w, 404, "not_found", "no such record")
+			return
+		}
+		entry["records"] = kept
+		if save() != nil {
+			fail(w, 500, "internal", "could not save")
+			return
+		}
+		reply(w, 200, map[string]any{})
+	default:
+		fail(w, 404, "not_found", "unknown method")
+	}
+}
+
 func main() {
-	files := http.FileServer(http.Dir("../public"))
+	if data, err := os.ReadFile(dbFile); err == nil {
+		_ = json.Unmarshal(data, &db)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /rkintone.Records/{method}", records)
+	mux.Handle("/", http.FileServer(http.Dir("../public")))
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		files.ServeHTTP(w, r)
+		mux.ServeHTTP(w, r)
 	})
 	log.Fatal(http.ListenAndServe("127.0.0.1:8080", handler))
 }
@@ -453,11 +786,16 @@ return false;
 // 選んだサーバーの雛形を足す。選ばなければ、今までどおり静的ファイルだけ
 function withStacks(files, chosen) {
   const picked = chosen.filter((id) => STACKS[id]);
+  const data = files.find(([n]) => n === "db.json");
+  files = files.filter(([n]) => n !== "db.json");
   if (!picked.length) return files;
+  const hasGate = picked.some((id) => id === "axum" || id === "go");
   const guide = ["# 書き出したサイト / Exported site", "", "`public/` が公開用のファイルです。下のどれかで、http://127.0.0.1:8080/ に配れます。外へ公開するときは、Web サーバーやリバースプロキシの後ろに置いてください。",
     "`public/` holds the site. Serve it at http://127.0.0.1:8080/ with any of these; put it behind a web server or reverse proxy to publish.", ""];
   for (const id of picked) guide.push("- " + STACKS[id][0] + ": `" + STACKS[id][2] + "`");
+  if (data) guide.push("", hasGate ? "登録フォームと一覧は、Rust・axum か Go のサーバーが `data/db.json` に保存します。受けるのは登録(Add)・一覧(List)・削除(Delete)だけです。公開するときは、前に Web サーバーを置き、書き込みを許す相手を絞ってください。 / With the Rust or Go server, the entry form and list store data in `data/db.json` and accept only Add, List and Delete. Put a web server in front and limit who may write." : "登録フォームと一覧を動かすには Rust・axum か Go を選んでください(いまの選択では動きません)。 / Choose Rust or Go to make the entry form and list work (they will not work with this choice).");
   return [...files.filter(([n]) => n !== "PUBLISH.txt").map(([n, d]) => ["public/" + n, d]),
+    ...(data && hasGate ? [["data/db.json", data[1]]] : []),
     ...picked.flatMap((id) => Object.entries(STACKS[id][1])), ["README.md", guide.join("\n") + "\n"]];
 }
 
@@ -512,7 +850,19 @@ async function siteFiles(name, content, media, records, info) {
   const own = [...rules].map(([text, cls]) => ".site ." + cls + "{" + text + "}");
   files.push(["style.css", "body{margin:0}\n" + siteStyle(content.theme, ".site").replace(/^\.site\{/, "body.site{") + "\n" + own.join("\n") + "\n"]);
   for (const a of assets.values()) files.push(["media/" + a.name, a.bytes]);
-  if (database) files.push(["db.js", DB_SCRIPT]);
+  if (database) {
+    files.push(["db.js", DB_SCRIPT]);
+    const apps = {};
+    for (const [app, v] of infos) {
+      const fields = dbFields(v), codes = new Set(fields.map((f) => f.code));
+      apps[app] = {
+        fields: fields.map((f) => ({ code: f.code, type: f.type, required: Boolean(f.required), options: f.options || [] })),
+        next: v.records.reduce((m, r) => Math.max(m, r.id), 0) + 1,
+        records: v.records.map((r) => ({ id: r.id, values: Object.fromEntries(Object.entries(r.values).filter(([k]) => codes.has(k))) })),
+      };
+    }
+    files.push(["db.json", JSON.stringify(apps)]);
+  }
   files.push(["PUBLISH.txt", [
     "公開の手順 / How to publish", "",
     "1. この ZIP を展開します。 / Unzip this file.",
