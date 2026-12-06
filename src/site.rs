@@ -27,6 +27,8 @@ pub enum Kind {
     Faq,
     /// 写真を並べる。公開ページでは押すと大きく見える
     Gallery,
+    /// 住所と、地図で開くボタン(地図は埋め込まない)
+    Map,
     Video,
     Contact,
     /// アプリのレコードを表にする(書き出した時点の内容)
@@ -83,6 +85,9 @@ pub struct Page {
     /// ファイル名になる。最初のページは `index.html`
     pub slug: String,
     pub title: String,
+    /// 検索や共有で出る説明
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
     #[serde(default)]
     pub blocks: Vec<Block>,
 }
@@ -103,6 +108,9 @@ pub struct Content {
     pub theme: Theme,
     #[serde(default)]
     pub footer: String,
+    /// タブに出る小さな絵の写真の番号
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub icon: u64,
     pub pages: Vec<Page>,
 }
 
@@ -112,6 +120,10 @@ pub struct Site {
     pub name: String,
     pub revision: u64,
     pub content: Content,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_color(s: &str) -> bool {
@@ -161,7 +173,7 @@ fn check(name: &str, c: &Content) -> Result<(), Error> {
         if !is_slug(&p.slug) || c.pages[..i].iter().any(|q| q.slug == p.slug) || (i > 0 && p.slug == "index") {
             return Err(invalid("page names use a-z, 0-9 and -, must differ, and only the first may be index"));
         }
-        if p.title.len() > 600 || p.blocks.len() > MAX_BLOCKS {
+        if p.title.len() > 600 || p.description.len() > 600 || p.blocks.len() > MAX_BLOCKS {
             return Err(invalid("a page has too many blocks"));
         }
         p.blocks.iter().try_for_each(check_block)?;
@@ -175,10 +187,14 @@ fn check(name: &str, c: &Content) -> Result<(), Error> {
 impl Content {
     /// 使っている写真・動画の番号。
     pub fn media(&self) -> impl Iterator<Item = u64> + '_ {
-        self.pages.iter().flat_map(|p| &p.blocks).flat_map(|b| std::iter::once(b.media).chain(b.items.iter().map(|i| i.media))).filter(|&id| id != 0)
+        let blocks = self.pages.iter().flat_map(|p| &p.blocks).flat_map(|b| std::iter::once(b.media).chain(b.items.iter().map(|i| i.media)));
+        std::iter::once(self.icon).chain(blocks).filter(|&id| id != 0)
     }
 
     pub(crate) fn keep_media(&mut self, keep: &dyn Fn(u64) -> bool) {
+        if !keep(self.icon) {
+            self.icon = 0;
+        }
         for b in self.pages.iter_mut().flat_map(|p| &mut p.blocks) {
             for id in std::iter::once(&mut b.media).chain(b.items.iter_mut().map(|i| &mut i.media)) {
                 if !keep(*id) {
