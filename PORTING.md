@@ -570,3 +570,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の残りの機能(グラフの保存など)と pl2pl です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: remaining RKintone features (such as saved charts) and pl2pl. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: グラフを表に保存 / RKintone: charts kept with sheets
+
+**日本語**
+- RKintone(2c4cbba)で、グラフの窓の「表の下に置く」を押すと、グラフが表の下に残るようになりました(1つの表に12個まで)。値を直すと描き直し、行や列の挿入・削除に範囲が追従します。「外す」で消せます。
+- 実測: cargo test 全件、数式・グラフの試験が成功。実ブラウザで保存、値の変更の反映、行の挿入での範囲の移動、開き直し、削除を確認しました。
+- 限界: Excel への書き出し、印刷、コード出力、テンプレートにはグラフを含めません。グラフの題名・色・大きさは指定できません。絞り込みで隠れた行はグラフからも除きます。
+
+**English**
+- In RKintone (2c4cbba), "keep below" in the chart window now keeps a chart under the sheet (up to 12 per sheet). It redraws when values change and its range follows row and column insertion and deletion. "Remove" deletes it.
+- Measured: all cargo tests and the formula/chart tests pass. In a real browser keeping, updating on value change, range shift on row insert, reload and removal were checked.
+- Limits: charts are not included in Excel export, print, code output or templates. No chart title, color or size settings. Rows hidden by a filter are also left out of the chart.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はグラフの Excel 書き出しや印刷への対応と pl2pl です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: charts in print and Excel export, and pl2pl. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
