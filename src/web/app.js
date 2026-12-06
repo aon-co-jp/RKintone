@@ -37,6 +37,7 @@ async function run(action) {
 let current = null;
 let records = [];
 let editing = null; // 編集中のレコード
+let copying = null; // 内容を写して新しく作るときの元のレコード
 let me = {};
 const statusOf = (r) => (current.process.statuses.includes(r.status) ? r.status : current.process.statuses[0]);
 
@@ -104,7 +105,7 @@ async function collect() {
     } else if (input.files[0]) values[input.name] = String(await upload(input.files[0]));
     else {
       // 何も選ばなければ元のまま。URL 欄を消した動画は外す
-      const before = editing ? editing.values[input.name] || "" : "";
+      const before = (editing || copying)?.values[input.name] || "";
       values[input.name] = before.includes(":") ? "" : before;
     }
   }
@@ -117,6 +118,7 @@ async function open(app, view = current && current.app === app ? $("view").value
   drawViews(view);
   records = found.records;
   editing = null;
+  copying = null;
   $("search").value = "";
   $("records").dataset.total = found.total;
   $("records").hidden = false;
@@ -204,7 +206,8 @@ function drawRows() {
       await call("Records/Act", { app, id: r.id, revision: r.revision, action: a.name });
       await open(app);
     })));
-    if (!process || !(process.locked || []).includes(status)) last.append(button("編集 / Edit", () => { editing = r; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }), button("削除 / Delete", async () => {
+    last.append(button("複製 / Copy", () => { editing = null; copying = r; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }));
+    if (!process || !(process.locked || []).includes(status)) last.append(button("編集 / Edit", () => { editing = r; copying = null; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" }); }), button("削除 / Delete", async () => {
       if (!confirm("ID " + r.id + " を削除します。戻せません。 / Delete this record?")) return;
       await call("Records/Delete", { app, id: r.id });
       await open(app);
@@ -240,10 +243,10 @@ function showComments(app, record) {
 }
 
 function drawForm() {
-  const old = editing ? editing.values : {};
-  $("formtitle").textContent = editing ? "ID " + editing.id + " を編集 / Editing" : "新しいレコード / New record";
+  const old = (editing || copying)?.values || {};
+  $("formtitle").textContent = editing ? "ID " + editing.id + " を編集 / Editing" : copying ? "ID " + copying.id + " を複製して新規 / New copy" : "新しいレコード / New record";
   $("submit").textContent = editing ? "保存 / Save" : "レコードを追加 / Add record";
-  $("cancel").hidden = !editing;
+  $("cancel").hidden = !editing && !copying;
   $("inputs").replaceChildren(...current.fields.filter((f) => f.type !== "calc").map((f) => {
     const p = element("p", f.label + ": ");
     let input;
@@ -256,7 +259,7 @@ function drawForm() {
       if (input.type === "file") input.accept = f.type === "photo" ? "image/png,image/jpeg,image/gif,image/webp" : "video/mp4,video/webm";
     }
     input.name = f.code;
-    input.required = f.required && f.type !== "video" && !(editing && f.type === "photo");
+    input.required = f.required && f.type !== "video" && !(f.type === "photo" && old[f.code]);
     const before = old[f.code] || "";
     if (input.type !== "file") input.value = before;
     else if (before) p.append("(登録済み。選ぶと差し替え) ");
@@ -379,7 +382,7 @@ $("search").oninput = drawRows;
 $("group").onchange = () => run(drawSummary);
 $("chartfield").onchange = $("chartvalue").onchange = drawChart;
 $("summary").ontoggle = () => { if ($("summary").open && current) run(drawSummary); };
-$("cancel").onclick = () => { editing = null; drawForm(); };
+$("cancel").onclick = () => { editing = null; copying = null; drawForm(); };
 
 $("prunemedia").onclick = () => run(async () => {
   if (!confirm("どのレコード・表・テンプレートからも使われていない写真・動画を削除します。戻せません。 / Remove unused files? This cannot be undone.")) return;
