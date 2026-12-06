@@ -222,9 +222,75 @@ function drawChart() {
   $("chart").replaceChildren(svg);
 }
 
+// 一覧の条件と検索に合うレコード
+function shownRecords() {
+  const word = $("search").value.trim().toLowerCase();
+  return records.filter((r) => !word || [...Object.values(r.values), current.process ? statusOf(r) : ""].some((v) => v.toLowerCase().includes(word)));
+}
+
+let calendarMonth = null; // その月の1日
+// 月のカレンダー。日付の項目があるアプリだけに出す
+function drawCalendar() {
+  const dates = current.fields.filter((f) => f.type === "date");
+  $("calendar").hidden = !dates.length;
+  if (!dates.length) return;
+  const code = dates.some((f) => f.code === $("calfield").value) ? $("calfield").value : dates[0].code;
+  $("calfield").replaceChildren(...dates.map((f) => new Option(f.label, f.code)));
+  $("calfield").value = code;
+  const now = new Date();
+  calendarMonth ||= new Date(now.getFullYear(), now.getMonth(), 1);
+  const year = calendarMonth.getFullYear(), month = calendarMonth.getMonth();
+  const two = (n) => String(n).padStart(2, "0"), prefix = year + "-" + two(month + 1) + "-";
+  $("calmonth").textContent = year + "年" + (month + 1) + "月";
+  const byDay = new Map();
+  for (const r of shownRecords()) {
+    const value = r.values[code] || "";
+    if (value.startsWith(prefix)) byDay.set(value, [...(byDay.get(value) || []), r]);
+  }
+  const name = current.fields.find((f) => f.type === "text" || f.type === "choice");
+  const head = element("tr");
+  head.append(...["日", "月", "火", "水", "木", "金", "土"].map((d) => element("th", d)));
+  const cells = Array.from({ length: calendarMonth.getDay() }, () => element("td"));
+  for (let day = 1; day <= new Date(year, month + 1, 0).getDate(); day++) {
+    const date = prefix + two(day), td = element("td");
+    const add = button(String(day), () => {
+      editing = null; copying = null; drawForm();
+      $("inputs").querySelector('[name="' + CSS.escape(code) + '"]').value = date;
+      $("formtitle").scrollIntoView({ block: "nearest" });
+    });
+    add.className = "day";
+    add.disabled = document.body.classList.contains("readonly");
+    td.append(add, ...(byDay.get(date) || []).map((r) => {
+      const entry = button((name && r.values[name.code]) || "ID " + r.id, () => {
+        if (current.process && (current.process.locked || []).includes(statusOf(r))) throw new Error("この状態のレコードは編集できません / Locked");
+        editing = r; copying = null; drawForm(); $("formtitle").scrollIntoView({ block: "nearest" });
+      });
+      entry.className = "entry";
+      entry.title = "ID " + r.id;
+      entry.disabled = document.body.classList.contains("readonly");
+      return entry;
+    }));
+    cells.push(td);
+  }
+  while (cells.length % 7) cells.push(element("td"));
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) { const tr = element("tr"); tr.append(...cells.slice(i, i + 7)); weeks.push(tr); }
+  const table = $("calendar").querySelector("table");
+  table.tHead.replaceChildren(head);
+  table.tBodies[0].replaceChildren(...weeks);
+}
+function moveMonth(step) {
+  calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + step, 1);
+  drawCalendar();
+}
+$("calprev").onclick = () => moveMonth(-1);
+$("calnext").onclick = () => moveMonth(1);
+$("calfield").onchange = drawCalendar;
+
 function drawRows() {
-  const app = current.app, word = $("search").value.trim().toLowerCase();
-  const shown = records.filter((r) => !word || [...Object.values(r.values), current.process ? statusOf(r) : ""].some((v) => v.toLowerCase().includes(word)));
+  const app = current.app;
+  const shown = shownRecords();
+  drawCalendar();
   const total = Number($("records").dataset.total);
   $("count").textContent = shown.length + " / " + total + " 件" + (total > records.length ? "(先頭 " + records.length + " 件を表示・検索)" : "");
   $("records").querySelector("table").tBodies[0].replaceChildren(...sortRows(shown).map((r) => {

@@ -14,3 +14,7 @@ body.nopage > :not(.keep) { display: none !important; }
 #permit { color: #7a4b00; }
 body.readonly #canvas .handles, body.readonly #canvas .end, body.readonly #canvas .hint { display: none !important; }
 #commentlist div { white-space: pre-wrap; overflow-wrap: anywhere; }
+table.calendar { border-collapse: collapse; width: 100%; table-layout: fixed; }
+table.calendar th, table.calendar td { border: 1px solid #bbb; vertical-align: top; padding: 2px; }
+table.calendar td { height: 5em; overflow-wrap: anywhere; }
+table.calendar .entry { display: block; width: 100%; text-align: left; margin-top: 2px; }
