@@ -99,6 +99,14 @@ struct SetViews {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CommentRecord {
+    app: u64,
+    id: u64,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ActRecord {
     app: u64,
     id: u64,
@@ -479,6 +487,10 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
         "rkintone.Views/Set" => {
             let q: SetViews = parse(body)?;
             store.write(|d| d.set_views(q.app, q.views)).map(|()| json!({}))
+        }
+        "rkintone.Records/Comment" => {
+            let q: CommentRecord = parse(body)?;
+            store.write(|d| d.comment(q.app, q.id, &q.text, actor)).map(|record| json!({ "record": record }))
         }
         "rkintone.Records/Act" => {
             let q: ActRecord = parse(body)?;

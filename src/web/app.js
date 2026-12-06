@@ -211,9 +211,32 @@ function drawRows() {
     }));
     const state = element("td", status);
     state.title = (r.history || []).map((s) => new Date(s.at * 1000).toLocaleString("ja-JP") + " " + (s.by || "-") + " " + s.action + "(" + s.from + " → " + s.to + ")").join("\n");
-    row.append(element("td", r.id), ...(process ? [state] : []), ...current.fields.map((f) => cell(f, r.values[f.code] || "")), last);
+    const talk = button("コメント / Comments" + (r.comments ? " (" + r.comments.length + ")" : ""), () => showComments(app, r));
+    const first = element("td");
+    first.append(element("div", r.id), talk);
+    row.append(first, ...(process ? [state] : []), ...current.fields.map((f) => cell(f, r.values[f.code] || "")), last);
     return row;
   }));
+}
+
+// コメントの窓。閲覧のみの利用者は読むだけ
+function showComments(app, record) {
+  $("commenttitle").textContent = "ID " + record.id + " のコメント / Comments";
+  $("commentlist").replaceChildren(...(record.comments || []).map((c) => {
+    const li = element("li");
+    li.append(element("small", new Date(c.at * 1000).toLocaleString("ja-JP") + " " + (c.by || "")), element("div", c.text));
+    return li;
+  }));
+  $("commenttext").value = "";
+  $("commentsend").onclick = () => run(async () => {
+    const text = $("commenttext").value.trim();
+    if (!text) return;
+    const { record: saved } = await call("Records/Comment", { app, id: record.id, text });
+    Object.assign(record, saved);
+    drawRows();
+    showComments(app, record);
+  });
+  if (!$("comments").open) $("comments").showModal();
 }
 
 function drawForm() {
@@ -351,6 +374,7 @@ $("viewdelete").onclick = () => run(async () => {
   if (!name || !confirm("一覧「" + name + "」を削除しますか / Delete this view?")) return;
   await saveViews(current.views.filter((v) => v.name !== name), "");
 });
+$("commentclose").onclick = () => $("comments").close();
 $("search").oninput = drawRows;
 $("group").onchange = () => run(drawSummary);
 $("chartfield").onchange = $("chartvalue").onchange = drawChart;

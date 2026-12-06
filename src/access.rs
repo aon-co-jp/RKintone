@@ -25,7 +25,7 @@ pub struct User {
 }
 
 const APP_READS: [&str; 5] = ["rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Summary", "rkintone.Records/Export"];
-const APP_WRITES: [&str; 5] = ["rkintone.Records/Act", "rkintone.Records/Add", "rkintone.Records/Update", "rkintone.Records/Delete", "rkintone.Records/Import"];
+const APP_WRITES: [&str; 6] = ["rkintone.Records/Act", "rkintone.Records/Comment", "rkintone.Records/Add", "rkintone.Records/Update", "rkintone.Records/Delete", "rkintone.Records/Import"];
 /// アプリを限った利用者も呼べる、どのアプリの中身も含まないもの(一覧は後で絞る)
 const OPEN: [&str; 3] = ["rkintone.Apps/List", "rkintone.AppTemplates/List", "rkintone.Session/Me"];
 

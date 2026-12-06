@@ -5,7 +5,7 @@ use crate::process::{Process, Step};
 use crate::sheet::{Cell, Layout};
 use crate::site::Content;
 use crate::views::View;
-use crate::store::{invalid, Data, Error, Field, FieldType, Values};
+use crate::store::{Comment, MAX_COMMENTS, invalid, Data, Error, Field, FieldType, Values};
 use crate::template::Cells;
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +20,7 @@ pub struct AppPackage {
     pub records: Vec<Values>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process: Option<Process>,
-    /// `records` と同じ順の、状態と履歴(プロセスがあるときだけ)
+    /// `records` と同じ順の、状態・履歴・コメント(どれかがあるときだけ)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<State>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -32,6 +32,8 @@ pub struct AppPackage {
 pub struct State {
     pub status: String,
     pub history: Vec<Step>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Comment>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -82,9 +84,10 @@ impl Data {
         };
         for a in apps {
             let records = a.records.values().map(|r| r.values.clone()).collect();
-            let states = match &a.process {
-                Some(_) => a.records.values().map(|r| State { status: r.status.clone(), history: r.history.clone() }).collect(),
-                None => Vec::new(),
+            let states = if a.process.is_some() || a.records.values().any(|r| !r.comments.is_empty()) {
+                a.records.values().map(|r| State { status: r.status.clone(), history: r.history.clone(), comments: r.comments.clone() }).collect()
+            } else {
+                Vec::new()
             };
             package.apps.push(AppPackage { name: a.name.clone(), fields: a.fields.clone(), records, process: a.process.clone(), states, views: a.views.clone() });
         }
@@ -151,12 +154,13 @@ impl Data {
             for values in a.records {
                 let record = self.add_record(id, values)?.id;
                 if let Some(state) = states.next() {
-                    if state.history.len() > 100 || state.status.len() > 64 {
+                    if state.history.len() > 100 || state.status.len() > 64 || state.comments.len() > MAX_COMMENTS || state.comments.iter().any(|c| c.text.len() > 3000 || c.by.len() > 200) {
                         return Err(invalid("a record state is too large"));
                     }
                     if let Some(r) = self.app_mut(id)?.records.get_mut(&record) {
                         r.status = state.status;
                         r.history = state.history;
+                        r.comments = state.comments;
                     }
                 }
             }
