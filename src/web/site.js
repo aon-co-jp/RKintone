@@ -126,6 +126,19 @@ function records(app) {
   }
   return tables.get(app);
 }
+const infos = new Map();
+function dbInfo(app) {
+  if (!infos.has(app)) {
+    infos.set(app, { fields: [], records: [], loading: true });
+    loadInfo(app).then((v) => { infos.set(app, v); drawCanvas(); }, (e) => { infos.set(app, { fields: [], records: [] }); say(e.message); });
+  }
+  const v = infos.get(app);
+  return v.loading ? null : v;
+}
+async function loadInfo(app) {
+  const info = await call("Apps/Get", { app }), found = await call("Records/List", { app, limit: 500 });
+  return { fields: info.fields, records: found.records };
+}
 async function loadRows(app) {
   const info = await call("Apps/Get", { app }), found = await call("Records/List", { app, limit: 500 });
   const fields = info.fields.filter((f) => f.type !== "photo" && f.type !== "video");
@@ -139,6 +152,7 @@ const canvasHelpers = {
   media: (e, id) => { mediaUrl(id).then((url) => { e.src = url; }, () => e.setAttribute("alt", "見つかりません / Not found")); },
   href: () => "#",
   records,
+  info: dbInfo,
   edit(e, holder, key) {
     if (readonly()) return;
     e.setAttribute("contenteditable", "plaintext-only");
@@ -185,6 +199,7 @@ function drawCanvas() {
   const parts = [header, main];
   if (doc.content.footer) { const f = document.createElement("footer"); f.textContent = doc.content.footer; parts.push(f); }
   $("canvas").replaceChildren(...parts);
+  if (!readonly()) bindDatabase($("canvas"), call);
 }
 function draw() {
   $("tools").hidden = $("work").hidden = !doc;
@@ -346,6 +361,11 @@ function blockPanel(b) {
     add(title("動画の説明 / Title"), field("動画の URL / Video URL", url), photo(b, "video/mp4,video/webm", "または動画ファイル / Or a file"));
   }
   if (b.kind === "records") add(title(), select("アプリ / App", String(b.app), [["0", "—"], ...apps.map((a) => [String(a.app), a.name])], (v) => change(() => { b.app = Number(v); })), Object.assign(node("p", "書き出すと、この一覧の内容は公開されます。個人情報に注意してください。 / Exported records become public."), { className: "note" }));
+  if (b.kind === "entry" || b.kind === "board") {
+    add(title(), select("アプリ / App", String(b.app), [["0", "—"], ...apps.map((a) => [String(a.app), a.name])], (v) => change(() => { b.app = Number(v); infos.delete(b.app); })));
+    if (b.kind === "entry") add(input("ボタンの文字 / Button label", b, "label"));
+    add(Object.assign(node("p", "この画面では、押すと実際にアプリへ登録・削除されます。公開するサイトでは、登録・削除を受けるサーバーが別に要ります。 / Buttons here really add and delete records. A published site needs a server that accepts them."), { className: "note" }));
+  }
   if (b.kind === "spacer") add(input("高さ / Height", b, "size", "range"));
   if (!["divider", "spacer"].includes(b.kind)) styling(b, parts);
   const row = node("div"); row.className = "row";
@@ -470,7 +490,7 @@ async function exportSite() {
   };
   status("書き出し中 / Exporting");
   const chosen = [...document.querySelectorAll("#stacks input:checked")].map((i) => i.value);
-  const files = withStacks(await siteFiles(doc.name, doc.content, media, loadRows), chosen);
+  const files = withStacks(await siteFiles(doc.name, doc.content, media, loadRows, loadInfo), chosen);
   save(doc.name + ".zip", zip(files), "application/zip");
   status("書き出しました。ZIP の中身を、そのまま Web サーバーへ置けます / Exported");
 }
