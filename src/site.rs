@@ -29,6 +29,8 @@ pub enum Kind {
     Gallery,
     /// 住所と、地図で開くボタン(地図は埋め込まない)
     Map,
+    /// お知らせ。項目の `title` が日付、`text` が内容
+    News,
     Video,
     Contact,
     /// アプリのレコードを表にする(書き出した時点の内容)

@@ -2,9 +2,14 @@
 // ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
-  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", map: "地図 / Map", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", map: "地図 / Map", news: "お知らせ / News", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
   records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
+// 今日の日付(その場所の時刻で)
+function today() {
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+}
 function newBlock(kind) {
   const b = { kind, title: "", text: "", label: "", link: "", media: 0, items: [], align: "", color: "", background: "", size: 0, provider: null, video: "", app: 0 };
   if (kind === "hero") Object.assign(b, { title: "ようこそ", text: "ここに紹介文を書きます。", label: "詳しく見る", align: "center", background: "#eaf2fb" });
@@ -20,6 +25,7 @@ function newBlock(kind) {
   if (kind === "split") Object.assign(b, { title: "私たちについて", text: "写真の横に説明を書きます。", align: "left" });
   if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
   if (kind === "gallery") b.title = "ギャラリー";
+  if (kind === "news") Object.assign(b, { title: "お知らせ", items: [{ title: today(), text: "ホームページを公開しました。", media: 0, link: "" }] });
   if (kind === "map") Object.assign(b, { title: "アクセス", text: "東京都千代田区千代田1-1", label: "地図で開く" });
   return b;
 }
@@ -120,6 +126,17 @@ function renderBlock(h, b) {
       grid.append(card);
     }
     box.append(grid);
+  } else if (b.kind === "news") {
+    if (b.title) box.append(text("h2", "title"));
+    const list = make(h, "dl", undefined, null, "news");
+    for (const item of b.items) {
+      const date = make(h, "dt", item.title), body = make(h, "dd"), words = make(h, "span", item.text, null, "pre");
+      h.edit(date, item, "title"); h.edit(words, item, "text");
+      body.append(words);
+      if (item.link) body.append(" ", anchor(h, "詳しく / More", item.link));
+      list.append(date, body);
+    }
+    box.append(list);
   } else if (b.kind === "map") {
     // 地図は埋め込まず、押したときだけ地図のサイトを開く
     box.append(text("h2", "title"), text("p", "text", "pre"));
@@ -216,6 +233,8 @@ function siteStyle(theme, root) {
     r(".gallery img") + "{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}", r(".gallery label") + "{display:block;cursor:zoom-in}",
     r(".zoom") + "{position:absolute;opacity:0;width:1px;height:1px}", r(".zoom:focus-visible + img") + "{outline:3px solid " + theme.accent + "}",
     r(".zoom:checked + img") + "{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;background:rgba(0,0,0,.92);z-index:10;cursor:zoom-out}",
+    r(".news") + "{display:grid;grid-template-columns:max-content 1fr;gap:0 16px}", r(".news dt,.news dd") + "{margin:0;padding:8px 0;border-bottom:1px solid #ccc}", r(".news dt") + "{font-weight:bold}",
+    "@container (max-width:600px){" + r(".news") + "{display:block}" + r(".news dt") + "{border:0;padding-bottom:0}}",
     r(".faq") + "{border-bottom:1px solid #ccc;padding:8px 0}", r(".question") + "{font-weight:bold;cursor:pointer}",
     r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
   ].join("\n");

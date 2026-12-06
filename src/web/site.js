@@ -281,6 +281,26 @@ function galleryEditor(b) {
   }));
   return parts;
 }
+function newsEditor(b) {
+  const parts = [button("お知らせを足す(一番上に)/ Add news", () => {
+    if (b.items.length >= 30) throw new Error("お知らせは30件までです。古いものを削除してください / At most 30 items");
+    change(() => b.items.unshift({ title: today(), text: "お知らせの内容", media: 0, link: "" }));
+  })];
+  b.items.forEach((item, i) => {
+    const box = node("fieldset");
+    box.append(node("legend", "お知らせ " + (i + 1)), input("日付 / Date", item, "title"), input("内容 / Text", item, "text", "area"), link("リンク / Link", item), button("削除 / Delete", () => change(() => b.items.splice(i, 1))));
+    parts.push(box);
+  });
+  return parts;
+}
+// 部品を別のページの最後へ移す
+function sendTo(i, to) {
+  const target = doc.content.pages[to];
+  if (!target || to === pageAt) return;
+  if (target.blocks.length >= 100) throw new Error("移る先のページは部品がいっぱいです / The page is full");
+  change(() => { target.blocks.push(...current().blocks.splice(i, 1)); selected = -1; });
+  say("「" + target.title + "」へ移しました / Moved");
+}
 function blockPanel(b) {
   const parts = [node("h2", KINDS[b.kind])], add = (...list) => parts.push(...list);
   const title = (label = "見出し / Title") => input(label, b, "title");
@@ -297,6 +317,7 @@ function blockPanel(b) {
   if (b.kind === "cards") add(...cardEditor(b));
   if (b.kind === "faq") add(title(), ...faqEditor(b));
   if (b.kind === "gallery") add(title(), ...galleryEditor(b));
+  if (b.kind === "news") add(title(), ...newsEditor(b));
   if (b.kind === "map") add(title(), input("住所や施設名 / Address or place", b, "text", "area"), input("ボタンの文字 / Button label", b, "label"));
   if (b.kind === "split") add(photo(b), title(), input("文章 / Text", b, "text", "area"), input("ボタンの文字(空ならボタンなし)/ Button label", b, "label"), link("ボタンのリンク / Button link", b));
   if (b.kind === "video") {
@@ -316,6 +337,7 @@ function blockPanel(b) {
   const row = node("div"); row.className = "row";
   row.append(button("↑", () => up(selected)), button("↓", () => down(selected)), button("複製 / Duplicate", () => duplicate(selected)), button("コピー / Copy", () => copyBlock(selected)), button("削除 / Delete", () => erase(selected)), button("ページの設定へ / Page settings", () => { selected = -1; draw(); }));
   add(row);
+  if (doc.content.pages.length > 1) add(select("別のページへ移す / Move to page", "", [["", "—"], ...doc.content.pages.map((p, i) => [String(i), p.title]).filter((o) => o[0] !== String(pageAt))], (v) => { if (v) sendTo(selected, Number(v)); }));
   for (const r of parts.flatMap((p) => [...p.querySelectorAll("input[type=range]")])) { const spacer = b.kind === "spacer"; r.min = spacer ? 8 : 10; r.max = spacer ? 400 : 100; r.value = b.size || (spacer ? 40 : 100); }
   return parts;
 }
