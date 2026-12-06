@@ -13,3 +13,4 @@ body.nopage > :not(.keep) { display: none !important; }
 #permit:empty { display: none; }
 #permit { color: #7a4b00; }
 body.readonly #canvas .handles, body.readonly #canvas .end, body.readonly #canvas .hint { display: none !important; }
+#commentlist div { white-space: pre-wrap; overflow-wrap: anywhere; }

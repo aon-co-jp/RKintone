@@ -101,7 +101,7 @@ impl Data {
         if let Some(actor) = actor.filter(|a| !found.by.is_empty() && !found.by.iter().any(|n| n == a)) {
             return Err(Error { code: "permission_denied", message: format!("{actor} cannot {action}") });
         }
-        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let at = crate::store::now();
         record.history.push(Step { at, by: actor.unwrap_or("").into(), action: action.into(), from, to: found.to.clone() });
         let over = record.history.len().saturating_sub(MAX_HISTORY);
         record.history.drain(..over);

@@ -472,3 +472,27 @@ async fn saved_views_filter_and_sort() {
     call(&app, "Data/Import", json!({ "package": out["package"] })).await;
     assert_eq!(call(&app, "Apps/Get", json!({ "app": 2 })).await.1["views"][1]["name"], "10超");
 }
+
+#[tokio::test]
+async fn comments_stay_with_records() {
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: Some("admin-token-000000".into()), read_token: Some("read-token-0000000".into()) });
+    let ask = |token: &'static str, method: &'static str, body: Value| {
+        let app = app.clone();
+        async move {
+            let bearer = format!("Bearer {token}");
+            let headers = [OK[0], OK[1], OK[2], ("authorization", bearer.as_str())];
+            send(&app, method, &headers, body.to_string()).await
+        }
+    };
+    let admin = "admin-token-000000";
+    ask(admin, "Apps/Create", sample()).await;
+    ask(admin, "Records/Add", json!({ "app": 1, "values": { "title": "a" } })).await;
+    let post = |text: &str| json!({ "app": 1, "id": 1, "text": text });
+    assert_eq!(ask("read-token-0000000", "Records/Comment", post("x")).await.0, 403);
+    assert_eq!(ask(admin, "Records/Comment", post("  ")).await.0, 400);
+    let (_, out) = ask(admin, "Records/Comment", post("確認しました")).await;
+    assert_eq!(out["record"]["revision"], 1);
+    let (_, data) = ask(admin, "Data/Export", json!({ "app": 1 })).await;
+    ask(admin, "Data/Import", json!({ "package": data["package"] })).await;
+    assert_eq!(ask(admin, "Records/Get", json!({ "app": 2, "id": 1 })).await.1["record"]["comments"][0]["text"], "確認しました");
+}

@@ -49,6 +49,26 @@ pub struct Record {
     pub status: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<crate::process::Step>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Comment>,
+}
+
+/// レコードへのコメント。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Comment {
+    /// 1970年からの秒
+    pub at: u64,
+    /// 書いた利用者。利用者を分けていないときは空
+    pub by: String,
+    pub text: String,
+}
+
+pub const MAX_COMMENTS: usize = 200;
+const MAX_COMMENT: usize = 3000;
+
+pub(crate) fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -297,7 +317,7 @@ impl Data {
         let app = self.app_mut(app)?;
         let values = check_values(&app.fields, values)?;
         app.last_record += 1;
-        let record = Record { id: app.last_record, revision: 1, values, status: String::new(), history: Vec::new() };
+        let record = Record { id: app.last_record, revision: 1, values, status: String::new(), history: Vec::new(), comments: Vec::new() };
         app.records.insert(record.id, record.clone());
         Ok(record)
     }
@@ -315,6 +335,19 @@ impl Data {
         }
         record.revision += 1;
         record.values = values;
+        Ok(record.clone())
+    }
+
+    /// コメントを足す。編集と競合しないよう、`revision` は変えない。
+    pub fn comment(&mut self, app: u64, id: u64, text: &str, actor: Option<&str>) -> Result<Record, Error> {
+        let record = self.app_mut(app)?.records.get_mut(&id).ok_or_else(|| not_found("record"))?;
+        if text.trim().is_empty() || text.len() > MAX_COMMENT {
+            return Err(invalid("a comment is 1 to 3000 bytes"));
+        }
+        if record.comments.len() >= MAX_COMMENTS {
+            return Err(invalid("this record already has 200 comments"));
+        }
+        record.comments.push(Comment { at: now(), by: actor.unwrap_or("").into(), text: text.into() });
         Ok(record.clone())
     }
 

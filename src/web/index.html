@@ -83,6 +83,12 @@ API トークン: <input id="ktoken" type="password" autocomplete="off" size="45
 <h2>コード出力 / Code output</h2>
 <div id="generate" data-kind="app"></div>
 </div>
+<dialog id="comments">
+  <h3 id="commenttitle"></h3>
+  <ul id="commentlist"></ul>
+  <p class="writer"><textarea id="commenttext" rows="3" cols="40" maxlength="1000"></textarea><br><button type="button" id="commentsend">書き込む / Post</button></p>
+  <button type="button" id="commentclose">閉じる / Close</button>
+</dialog>
 <dialog id="player"><button type="button" id="closeplayer">閉じる / Close</button><div id="playerbody"></div></dialog>
 <script src="/zip.js"></script>
 <script src="/video.js"></script>
