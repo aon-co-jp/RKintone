@@ -30,7 +30,12 @@ price,金額,number</textarea></p>
 
 <section id="records" hidden>
   <h2 id="appname"></h2>
-  <p>検索 / Search: <input id="search" type="search"> <span id="count"></span></p>
+  <p>一覧 / View: <select id="view"></select> 検索 / Search: <input id="search" type="search"> <span id="count"></span></p>
+  <details class="admin writer"><summary>一覧の保存 / Saved views</summary>
+    <div id="conditions"></div>
+    <p>並べ替え / Sort: <select id="sort"></select> <label><input type="checkbox" id="sortdesc"> 大きい順 / Descending</label></p>
+    <p>名前 / Name: <input id="viewname"> <button type="button" id="viewsave">保存 / Save</button> <button type="button" id="viewdelete">選んでいる一覧を削除 / Delete</button></p>
+  </details>
   <table border="1"><thead></thead><tbody></tbody></table>
   <details id="summary"><summary>集計 / Totals</summary>
     <p>まとめる項目 / Group by: <select id="group"></select> 日付は月ごとです。保存されている全レコードが対象です。<br>

@@ -111,9 +111,10 @@ async function collect() {
   return values;
 }
 
-async function open(app) {
+async function open(app, view = current && current.app === app ? $("view").value : "") {
   current = await call("Apps/Get", { app });
-  const found = await call("Records/List", { app, limit: 500 });
+  const found = await call("Records/List", { app, limit: 500, ...(view ? { view } : {}) });
+  drawViews(view);
   records = found.records;
   editing = null;
   $("search").value = "";
@@ -307,6 +308,48 @@ $("processsave").onclick = () => run(async () => {
   await call("Process/Set", { app, process: parseProcess($("processtext").value) });
   await open(app);
   say("申請・承認の設定を保存しました / Process saved");
+});
+const OPS = [["eq", "=(同じ)"], ["ne", "≠(違う)"], ["contains", "含む"], ["gt", ">"], ["ge", "≥"], ["lt", "<"], ["le", "≤"]];
+function fieldOptions() {
+  return [new Option("—", ""), ...(current.process ? [new Option("状態 / Status", "$status")] : []), ...current.fields.map((f) => new Option(f.label, f.code))];
+}
+// 一覧の選び直しと、条件の欄を作る。欄には選んでいる一覧の内容を入れる
+function drawViews(name) {
+  const views = current.views || [], view = views.find((v) => v.name === name);
+  $("view").replaceChildren(new Option("すべて / All", ""), ...views.map((v) => new Option(v.name, v.name)));
+  $("view").value = view ? name : "";
+  $("viewname").value = view ? name : "";
+  $("conditions").replaceChildren(...[0, 1, 2].map((i) => {
+    const row = element("p"), field = element("select"), op = element("select"), value = element("input");
+    const f = view && (view.filters || [])[i];
+    field.append(...fieldOptions()); op.append(...OPS.map(([v, t]) => new Option(t, v)));
+    if (f) { field.value = f.field; op.value = f.op; value.value = f.value; }
+    row.append("条件 / Condition " + (i + 1) + ": ", field, " ", op, " ", value);
+    return row;
+  }));
+  $("sort").replaceChildren(...fieldOptions());
+  $("sort").value = (view && view.sort) || "";
+  $("sortdesc").checked = Boolean(view && view.desc);
+}
+async function saveViews(views, show) {
+  const app = current.app;
+  await call("Views/Set", { app, views });
+  await open(app, show);
+}
+$("view").onchange = () => run(() => open(current.app, $("view").value));
+$("viewsave").onclick = () => run(async () => {
+  const name = $("viewname").value.trim();
+  if (!name) throw new Error("一覧の名前を入れてください / Name the view");
+  // 3つより多い条件を持つ一覧は、欄に無い分を残す
+  const old = (current.views || []).find((v) => v.name === name);
+  const filters = [...$("conditions").children].map((row) => { const [field, op] = row.querySelectorAll("select"); return { field: field.value, op: op.value, value: row.querySelector("input").value }; }).filter((f) => f.field);
+  const view = { name, filters: [...filters, ...((old && old.filters) || []).slice(3)], sort: $("sort").value || null, desc: $("sortdesc").checked };
+  await saveViews(old ? current.views.map((v) => (v.name === name ? view : v)) : [...(current.views || []), view], name);
+});
+$("viewdelete").onclick = () => run(async () => {
+  const name = $("view").value;
+  if (!name || !confirm("一覧「" + name + "」を削除しますか / Delete this view?")) return;
+  await saveViews(current.views.filter((v) => v.name !== name), "");
 });
 $("search").oninput = drawRows;
 $("group").onchange = () => run(drawSummary);
