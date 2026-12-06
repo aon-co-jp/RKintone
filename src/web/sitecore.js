@@ -2,7 +2,7 @@
 // ホームページの組み立て(編集画面と書き出しで共通)とひな形。文字はすべて textContent で入れる。
 const KINDS = {
   hero: "大見出し帯 / Hero", heading: "見出し / Heading", text: "文章 / Text", image: "写真 / Image", button: "ボタン / Button",
-  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", map: "地図 / Map", news: "お知らせ / News", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
+  list: "箇条書き / List", table: "表 / Table", cards: "横並びカード / Cards", gallery: "写真ギャラリー / Gallery", map: "地図 / Map", news: "お知らせ / News", steps: "ご利用の流れ / Steps", faq: "よくある質問 / FAQ", split: "写真と文章 / Image and text", video: "動画 / Video", contact: "お問い合わせ / Contact",
   records: "アプリの一覧 / App records", divider: "区切り線 / Divider", spacer: "余白 / Spacer",
 };
 // 今日の日付(その場所の時刻で)
@@ -26,6 +26,7 @@ function newBlock(kind) {
   if (kind === "faq") Object.assign(b, { title: "よくある質問", items: [{ title: "予約は必要ですか。", text: "予約なしでもご利用いただけます。", media: 0, link: "" }, { title: "駐車場はありますか。", text: "3台分あります。", media: 0, link: "" }] });
   if (kind === "gallery") b.title = "ギャラリー";
   if (kind === "news") Object.assign(b, { title: "お知らせ", items: [{ title: today(), text: "ホームページを公開しました。", media: 0, link: "" }] });
+  if (kind === "steps") Object.assign(b, { title: "ご利用の流れ", items: [["お問い合わせ", "メールか電話でご連絡ください。"], ["お打ち合わせ", "ご希望をうかがいます。"], ["お届け", "内容を確認してお渡しします。"]].map(([title, text]) => ({ title, text, media: 0, link: "" })) });
   if (kind === "map") Object.assign(b, { title: "アクセス", text: "東京都千代田区千代田1-1", label: "地図で開く" });
   return b;
 }
@@ -137,6 +138,17 @@ function renderBlock(h, b) {
       list.append(date, body);
     }
     box.append(list);
+  } else if (b.kind === "steps") {
+    if (b.title) box.append(text("h2", "title"));
+    const list = make(h, "ol", undefined, null, "steps");
+    for (const item of b.items) {
+      const entry = make(h, "li"), title = make(h, "h3", item.title), body = make(h, "p", item.text, null, "pre");
+      h.edit(title, item, "title"); h.edit(body, item, "text");
+      entry.append(title, body);
+      if (item.link) entry.append(anchor(h, "詳しく / More", item.link));
+      list.append(entry);
+    }
+    box.append(list);
   } else if (b.kind === "map") {
     // 地図は埋め込まず、押したときだけ地図のサイトを開く
     box.append(text("h2", "title"), text("p", "text", "pre"));
@@ -235,6 +247,7 @@ function siteStyle(theme, root) {
     r(".zoom:checked + img") + "{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:contain;background:rgba(0,0,0,.92);z-index:10;cursor:zoom-out}",
     r(".news") + "{display:grid;grid-template-columns:max-content 1fr;gap:0 16px}", r(".news dt,.news dd") + "{margin:0;padding:8px 0;border-bottom:1px solid #ccc}", r(".news dt") + "{font-weight:bold}",
     "@container (max-width:600px){" + r(".news") + "{display:block}" + r(".news dt") + "{border:0;padding-bottom:0}}",
+    r(".steps li") + "{border-left:3px solid " + theme.accent + ";padding:0 0 4px 12px;margin-bottom:12px}", r(".steps li::marker") + "{font-weight:bold}", r(".steps h3,.steps p") + "{margin:4px 0}",
     r(".faq") + "{border-bottom:1px solid #ccc;padding:8px 0}", r(".question") + "{font-weight:bold;cursor:pointer}",
     r(".movie") + "{width:100%;aspect-ratio:16/9;border:0}", r(".caption") + "{font-size:.9em;opacity:.8}", r("footer") + "{text-align:center;padding:24px;opacity:.8;white-space:pre-wrap}",
   ].join("\n");
