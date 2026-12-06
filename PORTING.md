@@ -462,3 +462,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化と、pl2pl の kintone 変換にプロセス管理を足すことです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work, and add process management to pl2pl's kintone conversion. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 pl2pl kintone がプロセス管理の設定も取り込み本文に入れる / pl2pl kintone now includes process settings
+
+**日本語**
+- `pl2pl kintone`(c7de907)は、フォルダーに kintone のプロセス管理の JSON(`app/status` の応答)があると、`rkintone-import.json` の `status` に入れます。RKintone に取り込むと状態・操作・レコードの状態が引き継がれます。
+- 実測: cargo test 全件成功。定義・レコード・プロセス管理の見本を変換し、一時の RKintone に取り込んで、設定とレコードの状態を確認しました。
+- 限界: 該当する JSON がフォルダーに2つ以上あるときは選びません。担当者と実行条件は移りません。実際の kintone の応答では確認していません。
+
+**English**
+- `pl2pl kintone` (c7de907) now puts a kintone process management JSON (`app/status` response) found in the folder into the `status` field of `rkintone-import.json`. Importing it into RKintone carries statuses, actions and record statuses over.
+- Measured: all cargo tests pass. A sample definition, records and process JSON were converted and imported into a temporary RKintone, and the settings and record status were checked.
+- Limits: nothing is chosen when the folder holds more than one matching JSON. Assignees and conditions are not carried. Not checked against real kintone responses.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーの強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: more website builder work. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
