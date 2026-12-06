@@ -650,3 +650,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の改善と pl2pl の VBA の残りです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: RKintone improvements and the remaining VBA items in pl2pl. No audio tests; verify before claiming done; no secrets; no new REST; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone: カレンダー表示 / RKintone: calendar view
+
+**日本語**
+- 日付の項目があるアプリに、月のカレンダーを追加しました。予定の名前を押すと編集、日付を押すとその日の新しいレコードを書けます。日付の項目が複数あれば選べます。閲覧のみの利用者は見るだけです。
+- 確認: `cargo test` 全件成功(単体 7・API 19)。ブラウザで 2026年12月と2027年1月の曜日の位置、同じ日の複数の予定、検索との連動、日付からの新規入力、予定からの編集を確認し、画面の写しも確認。
+- 制限と未確認: 読み込んだ先頭 500 件が対象です。日曜始まりで、祝日は表示しません。閲覧のみの利用者の画面、実際のマウスやスマートフォンでの操作は未確認です。
+
+**English**
+- Apps with a date field now have a month calendar. Pressing an entry edits it and pressing a day starts a new record on that date. You can choose among several date fields; read-only users can only view.
+- Verified: all `cargo test` pass (7 unit, 19 API). In a browser: weekday positions for December 2026 and January 2027, several entries on one day, filtering with the search box, new entry from a day, editing from an entry, plus a screenshot.
+- Limits and unverified: covers the first 500 loaded records; weeks start on Sunday and holidays are not shown. The read-only user's screen and a real mouse or phone were not tried.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の改善と pl2pl の VBA の残りです。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp` and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: RKintone improvements and the remaining VBA items in pl2pl. No audio tests; verify before claiming done; no secrets; no new REST; update README, CLAUDE, PORTING and POLICY in Japanese and English each time, commit, push, update the VPS and write the resume message. Reply in Japanese only.
