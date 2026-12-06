@@ -23,6 +23,11 @@
   表示幅 / Preview: <button type="button" data-width="">PC</button><button type="button" data-width="768">タブレット / Tablet</button><button type="button" data-width="375">スマホ / Phone</button>
   | <button type="button" id="check">公開前チェック / Check</button>
   <button type="button" id="export">公開用に書き出す(ZIP)/ Export</button>
+  <span id="stacks">サーバーの雛形も入れる(複数可)/ Add server code:
+    <label><input type="checkbox" value="fastapi"> Python・FastAPI</label>
+    <label><input type="checkbox" value="axum"> Rust・axum</label>
+    <label><input type="checkbox" value="go"> Go</label>
+    <label><input type="checkbox" value="php"> PHP</label></span>
   <span id="status" role="status"></span>
 </div>
 <p id="permit" class="keep" role="status"></p>

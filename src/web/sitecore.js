@@ -277,6 +277,96 @@ function siteProblems(content) {
 }
 
 // 書き出すファイルの一覧 [名前, 内容]。media(番号) は { name, bytes } を返す
+// 書き出した静的サイトを、選んだ言語・フレームワークのサーバーで配る雛形。どれも 127.0.0.1 だけで待ち受け、../public を配る。
+const STACKS = {
+  fastapi: ["Python・FastAPI", {
+    "fastapi/main.py": `"""書き出したサイトを配る / Serves the exported site (public/)."""
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def nosniff(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "public", html=True), name="site")
+`,
+    "fastapi/requirements.txt": "fastapi>=0.115\nuvicorn>=0.30\n",
+  }, "cd fastapi && pip install -r requirements.txt && uvicorn main:app --host 127.0.0.1 --port 8080"],
+  axum: ["Rust・axum", {
+    "axum/Cargo.toml": `[package]
+name = "site"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+`,
+    "axum/src/main.rs": `//! 書き出したサイトを配る / Serves the exported site (public/).
+use axum::http::{header, HeaderValue};
+use axum::Router;
+use tower_http::services::ServeDir;
+use tower_http::set_header::SetResponseHeaderLayer;
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new()
+        .fallback_service(ServeDir::new("../public"))
+        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await.expect("bind 127.0.0.1:8080");
+    axum::serve(listener, app).await.expect("serve");
+}
+`,
+  }, "cd axum && cargo run --release"],
+  go: ["Go・net/http", {
+    "go/go.mod": "module site\n\ngo 1.21\n",
+    "go/main.go": `// 書き出したサイトを配る / Serves the exported site (public/).
+package main
+
+import (
+	"log"
+	"net/http"
+)
+
+func main() {
+	files := http.FileServer(http.Dir("../public"))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		files.ServeHTTP(w, r)
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", handler))
+}
+`,
+  }, "cd go && go run ."],
+  php: ["PHP", {
+    "php/router.php": `<?php
+// 書き出したサイトを配る / Serves the exported site (public/).
+header("X-Content-Type-Options: nosniff");
+return false;
+`,
+  }, "php -S 127.0.0.1:8080 -t public php/router.php"],
+};
+
+// 選んだサーバーの雛形を足す。選ばなければ、今までどおり静的ファイルだけ
+function withStacks(files, chosen) {
+  const picked = chosen.filter((id) => STACKS[id]);
+  if (!picked.length) return files;
+  const guide = ["# 書き出したサイト / Exported site", "", "`public/` が公開用のファイルです。下のどれかで、http://127.0.0.1:8080/ に配れます。外へ公開するときは、Web サーバーやリバースプロキシの後ろに置いてください。",
+    "`public/` holds the site. Serve it at http://127.0.0.1:8080/ with any of these; put it behind a web server or reverse proxy to publish.", ""];
+  for (const id of picked) guide.push("- " + STACKS[id][0] + ": `" + STACKS[id][2] + "`");
+  return [...files.filter(([n]) => n !== "PUBLISH.txt").map(([n, d]) => ["public/" + n, d]),
+    ...picked.flatMap((id) => Object.entries(STACKS[id][1])), ["README.md", guide.join("\n") + "\n"]];
+}
+
 async function siteFiles(name, content, media, records) {
   const files = [], assets = new Map(), tables = new Map(), rules = new Map();
   for (const p of content.pages) for (const b of p.blocks) {
