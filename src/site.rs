@@ -31,6 +31,8 @@ pub enum Kind {
     Map,
     /// お知らせ。項目の `title` が日付、`text` が内容
     News,
+    /// ご利用の流れ。番号つきで上から順に並べる
+    Steps,
     Video,
     Contact,
     /// アプリのレコードを表にする(書き出した時点の内容)

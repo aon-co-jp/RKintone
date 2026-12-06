@@ -281,6 +281,19 @@ function galleryEditor(b) {
   }));
   return parts;
 }
+function stepsEditor(b) {
+  const parts = b.items.map((item, i) => {
+    const box = node("fieldset"), row = node("div"); row.className = "row";
+    row.append(button("↑", () => i && change(() => b.items.splice(i - 1, 0, ...b.items.splice(i, 1)))), button("削除 / Delete", () => change(() => b.items.splice(i, 1))));
+    box.append(node("legend", "手順 " + (i + 1)), input("見出し / Title", item, "title"), input("説明 / Text", item, "text", "area"), link("リンク / Link", item), row);
+    return box;
+  });
+  parts.push(button("手順を追加 / Add a step", () => {
+    if (b.items.length >= 30) throw new Error("手順は30件までです / At most 30 steps");
+    change(() => b.items.push({ title: "新しい手順", text: "", media: 0, link: "" }));
+  }));
+  return parts;
+}
 function newsEditor(b) {
   const parts = [button("お知らせを足す(一番上に)/ Add news", () => {
     if (b.items.length >= 30) throw new Error("お知らせは30件までです。古いものを削除してください / At most 30 items");
@@ -318,6 +331,7 @@ function blockPanel(b) {
   if (b.kind === "faq") add(title(), ...faqEditor(b));
   if (b.kind === "gallery") add(title(), ...galleryEditor(b));
   if (b.kind === "news") add(title(), ...newsEditor(b));
+  if (b.kind === "steps") add(title(), ...stepsEditor(b));
   if (b.kind === "map") add(title(), input("住所や施設名 / Address or place", b, "text", "area"), input("ボタンの文字 / Button label", b, "label"));
   if (b.kind === "split") add(photo(b), title(), input("文章 / Text", b, "text", "area"), input("ボタンの文字(空ならボタンなし)/ Button label", b, "label"), link("ボタンのリンク / Button link", b));
   if (b.kind === "video") {
