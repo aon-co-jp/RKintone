@@ -348,3 +348,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーのさらなる強化と、pl2pl と RKintone の連携です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: further website builder work and pl2pl-RKintone integration. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 SQL の表定義から RKintone のアプリへ / SQL table definitions to RKintone apps
+
+**日本語**
+- `pl2pl sql2rkintone <dir|file> --out <dir>` を追加しました。`CREATE TABLE`(`.sql`・`.ddl`)から `rkintone-package.json` と説明 `RKINTONE.md` を出します。そのまま RKintone の `rkintone.Data/Import` に渡せます。
+- 数の型は数値、`date` は日付、`enum` は選択、ほかは文字にします。`NOT NULL` で既定値や自動採番がない列は必須にします。**データ、主キー、外部キー、索引、ビューは移しません**。方言のすべてには対応していません(読めない列は説明に出します)。
+- 確認: pl2pl の試験と、MySQL と PostgreSQL 風の見本を変換して、起動した RKintone に取り込み、アプリ2つと項目の型を確認。
+
+**English**
+- Added `pl2pl sql2rkintone <dir|file> --out <dir>`: from `CREATE TABLE` in `.sql`/`.ddl` it writes `rkintone-package.json` plus `RKINTONE.md`; post the JSON to RKintone's `rkintone.Data/Import`.
+- Numeric types become numbers, `date` dates, `enum` choices, everything else text. `NOT NULL` columns without a default or auto number are required. **Data, primary and foreign keys, indexes and views are not moved.** Not every dialect is covered; unread columns are listed.
+- Verified: pl2pl tests, and converting MySQL- and PostgreSQL-style samples, importing into a running RKintone and checking the two apps and field types.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は sql2rkintone のデータ(INSERT)対応、ホームページビルダーの強化です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: INSERT data support in sql2rkintone and further website builder work. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
