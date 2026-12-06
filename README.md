@@ -643,3 +643,21 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の残りの機能(グラフの保存、ホームページビルダーの強化)です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: remaining RKintone features (saved charts, website builder). No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 RKintone ホームページビルダー: お知らせと別ページへの移動 / RKintone website builder: news block and moving blocks
+
+**日本語**
+- RKintone(6f3684e)に「お知らせ」の部品を足しました。ボタンで今日の日付の項目が一番上に増え、公開ページでは日付と内容を並べます。
+- 部品の設定欄の「別のページへ移す」で、部品を別のページの最後へ移せます。
+- 実測: cargo test 全件成功。実ブラウザでお知らせの追加、別ページへの移動と元に戻す操作、保存、書き出した HTML を確認しました。
+- 限界: お知らせは1部品30件までです。過去分の自動整理、RSS、日付順の自動並べ替えはありません。公開した Web サーバーでの表示は未確認です。
+
+**English**
+- RKintone (6f3684e) gains a news block. A button adds an item dated today at the top; the published page lists dates and text.
+- "Move to page" in a block's settings moves the block to the end of another page.
+- Measured: all cargo tests pass. In a real browser adding news, moving a block and undo, saving and the exported HTML were checked.
+- Limits: 30 items per news block. No archiving, RSS or automatic date ordering. Display on a published web server is unverified.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の残りの機能(グラフの保存など)と pl2pl です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `github.com/aon-co-jp/pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem`, and read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: remaining RKintone features (such as saved charts) and pl2pl. No sound tests. Report done only after measuring, write no secrets, add no new REST. Each time update README, CLAUDE, PORTING and POLICY in JA/EN, commit, push, update the VPS and write a resume message. Reply in Japanese only.
