@@ -38,6 +38,36 @@ let current = null;
 let records = [];
 let editing = null; // 編集中のレコード
 let copying = null; // 内容を写して新しく作るときの元のレコード
+let order = null; // 見出しのクリックで決めた並び順。null は一覧の順のまま
+
+// 見出しのボタン。押すたびに 昇順 → 降順 → 元の順
+function sortHead(label, key) {
+  const th = element("th");
+  const b = button(label, () => {
+    order = order?.key !== key ? { key, sign: 1 } : order.sign === 1 ? { key, sign: -1 } : null;
+    for (const other of th.parentNode.querySelectorAll("th[aria-sort]")) other.removeAttribute("aria-sort");
+    for (const mark of th.parentNode.querySelectorAll(".mark")) mark.textContent = "";
+    if (order) { th.setAttribute("aria-sort", order.sign === 1 ? "ascending" : "descending"); mark.textContent = order.sign === 1 ? " ▲" : " ▼"; }
+    drawRows();
+  });
+  const mark = element("span");
+  mark.className = "mark";
+  b.append(mark);
+  th.append(b);
+  return th;
+}
+
+// 空欄はいつも後ろ。数どうしは数として、ほかは日本語の辞書順で比べる
+function sortRows(rows) {
+  if (!order) return rows;
+  const read = (r) => order.key === "#id" ? String(r.id) : order.key === "#status" ? statusOf(r) : r.values[order.key] || "";
+  return [...rows].sort((a, b) => {
+    const x = read(a), y = read(b);
+    if (!x || !y) return !x - !y;
+    const n = Number(x), m = Number(y);
+    return order.sign * (Number.isFinite(n) && Number.isFinite(m) ? n - m : x.localeCompare(y, "ja", { numeric: true }));
+  });
+}
 let me = {};
 const statusOf = (r) => (current.process.statuses.includes(r.status) ? r.status : current.process.statuses[0]);
 
@@ -119,12 +149,13 @@ async function open(app, view = current && current.app === app ? $("view").value
   records = found.records;
   editing = null;
   copying = null;
+  order = null;
   $("search").value = "";
   $("records").dataset.total = found.total;
   $("records").hidden = false;
   $("appname").textContent = current.name;
   const head = element("tr");
-  head.append(element("th", "ID"), ...(current.process ? [element("th", "状態 / Status")] : []), ...current.fields.map((f) => element("th", f.label)), element("th"));
+  head.append(sortHead("ID", "#id"), ...(current.process ? [sortHead("状態 / Status", "#status")] : []), ...current.fields.map((f) => f.type === "photo" || f.type === "video" ? element("th", f.label) : sortHead(f.label, f.code)), element("th"));
   $("processtext").value = processText(current.process);
   const table = $("records").querySelector("table");
   table.tHead.replaceChildren(head);
@@ -196,7 +227,7 @@ function drawRows() {
   const shown = records.filter((r) => !word || [...Object.values(r.values), current.process ? statusOf(r) : ""].some((v) => v.toLowerCase().includes(word)));
   const total = Number($("records").dataset.total);
   $("count").textContent = shown.length + " / " + total + " 件" + (total > records.length ? "(先頭 " + records.length + " 件を表示・検索)" : "");
-  $("records").querySelector("table").tBodies[0].replaceChildren(...shown.map((r) => {
+  $("records").querySelector("table").tBodies[0].replaceChildren(...sortRows(shown).map((r) => {
     const row = element("tr");
     const last = element("td");
     last.className = "writer";
