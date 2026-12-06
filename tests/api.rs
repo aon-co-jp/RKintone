@@ -35,7 +35,7 @@ fn sample() -> Value {
 async fn records_are_validated_and_saved() {
     let path = std::env::temp_dir().join(format!("rkintone-test-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    let app = router(Config { store: Store::open(path.clone()).unwrap(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::open(path.clone()).unwrap(), token: None, read_token: None });
     assert_eq!(call(&app, "Apps/Create", sample()).await, (200, json!({ "app": 1 })));
     let add = |v: Value| call(&app, "Records/Add", json!({ "app": 1, "values": v }));
     assert_eq!(add(json!({ "title": "A", "price": "10.5", "due": "2028-02-29", "state": "未" })).await.0, 200);
@@ -46,7 +46,7 @@ async fn records_are_validated_and_saved() {
     assert_eq!(update(1).await.1["record"]["revision"], 2);
     assert_eq!(update(1).await.0, 409);
     // 保存して開き直しても残る
-    let again = router(Config { store: Store::open(path.clone()).unwrap(), token: None, read_token: None });
+    let again = router(Config { users: Default::default(), store: Store::open(path.clone()).unwrap(), token: None, read_token: None });
     let (_, list) = call(&again, "Records/List", json!({ "app": 1, "field": "title", "equals": "A2" })).await;
     assert_eq!(list["total"], 1);
     assert_eq!(call(&again, "Records/Delete", json!({ "app": 1, "id": 1 })).await.0, 200);
@@ -57,7 +57,7 @@ async fn records_are_validated_and_saved() {
 
 #[tokio::test]
 async fn totals_are_grouped() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     call(&app, "Apps/Create", sample()).await;
     for (price, due, state) in [("0.1", "2026-01-05", "未"), ("0.2", "2026-01-31", "済"), ("", "2026-02-01", "済")] {
         call(&app, "Records/Add", json!({ "app": 1, "values": { "title": "a", "price": price, "due": due, "state": state } })).await;
@@ -73,7 +73,7 @@ async fn totals_are_grouped() {
 
 #[tokio::test]
 async fn merged_ranges_are_checked() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     let (_, made) = call(&app, "Sheets/Create", json!({ "name": "m" })).await;
     let layout = |merges: Value| call(&app, "Sheets/Layout", json!({ "sheet": made["sheet"], "layout": { "merges": merges } }));
     assert_eq!(layout(json!(["A1:C2", "D1:D3"])).await.0, 200);
@@ -91,7 +91,7 @@ async fn merged_ranges_are_checked() {
 
 #[tokio::test]
 async fn sites_are_checked_and_saved() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     let content = |link: &str, slug: &str| json!({ "theme": { "accent": "#2e6fba", "background": "#ffffff", "text": "#222222", "font": "sans-serif", "width": 960 }, "pages": [{ "slug": "index", "title": "t", "blocks": [{ "kind": "button", "label": "x", "link": link }] }, { "slug": slug, "title": "u" }] });
     assert_eq!(call(&app, "Sites/Create", json!({ "name": "s", "content": content("page:about", "about") })).await, (200, json!({ "site": 1 })));
     for (link, slug) in [("javascript:alert(1)", "a"), ("data:text/html,x", "a"), ("https://a b", "a"), ("", "index"), ("", "../x")] {
@@ -109,8 +109,40 @@ async fn sites_are_checked_and_saved() {
 }
 
 #[tokio::test]
+async fn users_see_only_their_apps() {
+    let config = json!([
+        { "name": "clerk", "token_sha256": rkintone::access::hash("clerk-token-0000001"), "write": true, "apps": [1] },
+        { "name": "auditor", "token_sha256": rkintone::access::hash("audit-token-0000001"), "write": false, "apps": "all" },
+    ]);
+    let users = rkintone::access::users(&config.to_string()).unwrap();
+    let store = Store::memory();
+    for n in ["a", "b"] {
+        store.write(|d| d.create_app(n.into(), serde_json::from_value(sample()["fields"].clone()).unwrap())).unwrap();
+    }
+    let app = router(Config { store, token: Some("admin-token".into()), read_token: None, users });
+    let bearer = |token: &str| format!("Bearer {token}");
+    let ask = |token: &'static str, method: &'static str, body: Value| {
+        let app = app.clone();
+        let auth = bearer(token);
+        async move { send(&app, method, &[("host", "example.com"), ("content-type", "application/json"), ("x-rkintone", "1"), ("authorization", &auth)], body.to_string()).await }
+    };
+    assert_eq!(ask("clerk-token-0000001", "Apps/List", json!({})).await.1, json!({ "apps": [{ "app": 1, "name": "a" }] }));
+    assert_eq!(ask("clerk-token-0000001", "Records/Add", json!({ "app": 1, "values": { "title": "x" } })).await.0, 200);
+    for (method, body) in [("Records/Add", json!({ "app": 2, "values": { "title": "x" } })), ("Records/List", json!({ "app": 2 })), ("Records/List", json!({})), ("Apps/Delete", json!({ "app": 1 })), ("Data/Export", json!({})), ("Media/Read", json!({ "media": 1 })), ("Sheets/List", json!({}))] {
+        assert_eq!(ask("clerk-token-0000001", method, body).await.0, 403, "{method}");
+    }
+    assert_eq!(ask("audit-token-0000001", "Records/List", json!({ "app": 2 })).await.0, 200);
+    assert_eq!(ask("audit-token-0000001", "Records/Add", json!({ "app": 1, "values": { "title": "x" } })).await.0, 403);
+    assert_eq!(ask("wrong-token", "Apps/List", json!({})).await.0, 401);
+    assert_eq!(ask("admin-token", "Apps/Delete", json!({ "app": 2 })).await.0, 200);
+    for bad in [json!([{ "name": "x", "token_sha256": "ab", "write": true, "apps": "all" }]), json!([{ "name": "x", "token_sha256": rkintone::access::hash("t"), "write": true }]), json!([{ "name": "x", "token_sha256": rkintone::access::hash("t"), "write": true, "apps": "*" }])] {
+        assert!(rkintone::access::users(&bad.to_string()).is_err(), "{bad}");
+    }
+}
+
+#[tokio::test]
 async fn calls_from_elsewhere_are_refused() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     let body = || "{}".to_string();
     assert_eq!(send(&app, "Apps/List", &OK[..2], body()).await.0, 403);
     let evil = [("host", "evil.example"), OK[1], OK[2]];
@@ -118,7 +150,7 @@ async fn calls_from_elsewhere_are_refused() {
     assert_eq!(send(&app, "Apps/List", &OK, r#"{"a":1,"a":2}"#.into()).await.0, 400);
     assert_eq!(send(&app, "Apps/List", &OK, " ".repeat(70_000)).await.0, 413);
 
-    let locked = router(Config { store: Store::memory(), token: Some("test-only".into()), read_token: Some("look-only".into()) });
+    let locked = router(Config { users: Default::default(), store: Store::memory(), token: Some("test-only".into()), read_token: Some("look-only".into()) });
     let read = [OK[0], OK[1], OK[2], ("authorization", "Bearer look-only")];
     assert_eq!(send(&locked, "Apps/List", &read, body()).await.0, 200);
     assert_eq!(send(&locked, "Apps/Create", &read, sample().to_string()).await.0, 403);
@@ -137,7 +169,7 @@ fn a_broken_data_file_is_not_overwritten() {
 
 #[tokio::test]
 async fn csv_is_all_or_nothing_and_safe_for_spreadsheets() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     call(&app, "Apps/Create", sample()).await;
     let import = |csv: &str| call(&app, "Records/Import", json!({ "app": 1, "csv": csv }));
     let (status, e) = import("title,price\nA,1\nB,x\n").await;
@@ -151,7 +183,7 @@ async fn csv_is_all_or_nothing_and_safe_for_spreadsheets() {
 
 #[tokio::test]
 async fn sheet_cells_borders_and_controls_are_checked() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     assert_eq!(call(&app, "Sheets/Create", json!({ "name": "表" })).await.1, json!({ "sheet": 1 }));
     let update = |revision: u64, cells: Value| call(&app, "Sheets/Update", json!({ "sheet": 1, "revision": revision, "cells": cells }));
     let good = json!({
@@ -182,7 +214,7 @@ async fn sheet_cells_borders_and_controls_are_checked() {
 
 #[tokio::test]
 async fn sheet_tabs_can_be_renamed_moved_copied_and_colored() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     for n in ["a", "b", "c"] {
         call(&app, "Sheets/Create", json!({ "name": n })).await;
     }
@@ -204,7 +236,7 @@ async fn templates_sample_and_packages() {
     let store = Store::memory();
     store.write(|d| d.seed()).unwrap();
     store.write(|d| d.seed()).unwrap();
-    let app = router(Config { store, token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store, token: None, read_token: None });
     let (_, list) = call(&app, "Sheets/List", json!({})).await;
     assert_eq!(list["sheets"].as_array().unwrap().len(), 1);
     let (_, t) = call(&app, "Templates/List", json!({})).await;
@@ -226,7 +258,7 @@ async fn templates_sample_and_packages() {
     call(&app, "Records/Add", json!({ "app": 1, "values": { "title": "A" } })).await;
     let package = call(&app, "Data/Export", json!({})).await.1["package"].clone();
 
-    let other = router(Config { store: Store::memory(), token: None, read_token: None });
+    let other = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     assert_eq!(call(&other, "Data/Import", json!({ "package": package })).await.1, json!({ "apps": 1, "sheets": 2, "templates": 1 }));
     assert_eq!(call(&other, "Data/Export", json!({})).await.1["package"], package);
     // 誤りが1つでもあれば何も増えない
@@ -238,7 +270,7 @@ async fn templates_sample_and_packages() {
 
 #[tokio::test]
 async fn sheet_layout_and_formats_are_checked_and_kept() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     call(&app, "Sheets/Create", json!({ "name": "s" })).await;
     let cells = json!({ "A1": { "value": "5", "style": { "format": "yen" } } });
     assert_eq!(call(&app, "Sheets/Update", json!({ "sheet": 1, "revision": 1, "cells": cells })).await.0, 200);
@@ -263,7 +295,7 @@ async fn media_is_checked_stored_in_chunks_and_pruned() {
     let path = std::env::temp_dir().join(format!("rkintone-media-{}.json", std::process::id()));
     let folder = std::env::temp_dir().join(format!("rkintone-media-{}.json.media", std::process::id()));
     let _ = (std::fs::remove_file(&path), std::fs::remove_dir_all(&folder));
-    let app = router(Config { store: Store::open(path.clone()).unwrap(), token: Some("w".into()), read_token: Some("r".into()) });
+    let app = router(Config { users: Default::default(), store: Store::open(path.clone()).unwrap(), token: Some("w".into()), read_token: Some("r".into()) });
     let headers = |t: &'static str| [("host", "x"), ("content-type", "application/json"), ("x-rkintone", "1"), ("authorization", t)];
     let w = headers("Bearer w");
     let ask = |method: &'static str, body: Value| send(&app, method, &w, body.to_string());
@@ -309,7 +341,7 @@ async fn media_is_checked_stored_in_chunks_and_pruned() {
     assert_eq!(package["media"][0]["name"], "a.png");
     assert_eq!(ask("Data/Import", json!({ "package": package })).await.0, 200);
     assert_eq!(ask("Records/List", json!({ "app": 2 })).await.1["records"][0]["values"]["p"], "1");
-    let other = router(Config { store: Store::memory(), token: None, read_token: None });
+    let other = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     call(&other, "Media/Create", json!({ "name": "other.png", "type": "image/png", "size": 22 })).await;
     assert_eq!(call(&other, "Data/Import", json!({ "package": package })).await.0, 200);
     let values = call(&other, "Records/List", json!({ "app": 1 })).await.1["records"][0]["values"].clone();
@@ -321,7 +353,7 @@ async fn media_is_checked_stored_in_chunks_and_pruned() {
 
 #[tokio::test]
 async fn app_templates_and_calculated_fields() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     let list = call(&app, "AppTemplates/List", json!({})).await.1["templates"].clone();
     assert_eq!(list.as_array().unwrap().len(), 24);
     assert_eq!(call(&app, "AppTemplates/Use", json!({ "template": "receiving" })).await.1, json!({ "app": 1 }));
@@ -347,7 +379,7 @@ async fn app_templates_and_calculated_fields() {
 
 #[tokio::test]
 async fn code_generation_splits_or_joins_and_escapes() {
-    let app = router(Config { store: Store::memory(), token: None, read_token: None });
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
     call(&app, "Apps/Create", json!({ "name": "</script><b>x", "fields": [{ "code": "t", "label": "件名", "type": "text" }] })).await;
     let ask = |targets: Value, layout: &str, languages: Value| call(&app, "Code/Generate", json!({ "app": 1, "targets": targets, "layout": layout, "languages": languages }));
     let (status, split) = ask(json!(["html", "typescript", "python"]), "split", json!(["ja", "en"])).await;

@@ -1,5 +1,6 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
+pub mod access;
 pub mod apps;
 pub mod calc;
 pub mod csv;
@@ -35,6 +36,8 @@ pub struct Config {
     pub token: Option<String>,
     /// 読むだけのトークン。`token` と一緒に設定したときだけ使う。
     pub read_token: Option<String>,
+    /// 利用者ごとのトークンと権限
+    pub users: Vec<access::User>,
 }
 
 #[derive(Deserialize)]
@@ -545,41 +548,44 @@ fn fail(e: Error) -> Response {
 const READ_ONLY: [&str; 17] = ["rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
-fn same(given: &str, token: &str) -> bool {
+pub(crate) fn same(given: &str, token: &str) -> bool {
     given.len() == token.len() && given.bytes().zip(token.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0
 }
 
 /// 別のサイトのページから呼べないようにする(独自ヘッダー・JSON のみ)。トークンがあれば確かめる。
-fn guard(config: &Config, method: &str, headers: &HeaderMap) -> Result<(), Error> {
+/// 利用者のトークンなら、その利用者を返す。
+fn guard<'a>(config: &'a Config, method: &str, headers: &HeaderMap) -> Result<Option<&'a access::User>, Error> {
     let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let open = config.token.is_none() && config.users.is_empty();
     // DNS の書き換えで外のページから呼ばれないよう、手元の名前だけを受け付ける
     let host = text("host");
     let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
-    if config.token.is_none() && !matches!(name, "127.0.0.1" | "localhost") {
+    if open && !matches!(name, "127.0.0.1" | "localhost") {
         return Err(Error { code: "permission_denied", message: "unexpected Host".into() });
     }
     if text("x-rkintone") != "1" || !text("content-type").starts_with("application/json") {
         return Err(Error { code: "permission_denied", message: "x-rkintone: 1 and content-type: application/json are required".into() });
     }
-    if let Some(token) = &config.token {
-        let given = text("authorization").strip_prefix("Bearer ").unwrap_or("");
-        if !same(given, token) {
-            if !config.read_token.as_deref().is_some_and(|read| same(given, read)) {
-                return Err(Error { code: "unauthenticated", message: "a valid token is required".into() });
-            }
-            if !READ_ONLY.contains(&method) {
-                return Err(Error { code: "permission_denied", message: "this token can only read".into() });
-            }
-        }
+    if open {
+        return Ok(None);
     }
-    Ok(())
+    let given = text("authorization").strip_prefix("Bearer ").unwrap_or("");
+    if config.token.as_deref().is_some_and(|token| same(given, token)) {
+        return Ok(None);
+    }
+    if config.read_token.as_deref().is_some_and(|read| same(given, read)) {
+        return if READ_ONLY.contains(&method) { Ok(None) } else { Err(Error { code: "permission_denied", message: "this token can only read".into() }) };
+    }
+    let hashed = access::hash(given);
+    config.users.iter().find(|u| u.matches(&hashed)).map(Some).ok_or(Error { code: "unauthenticated", message: "a valid token is required".into() })
 }
 
 async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(String, String)>, headers: HeaderMap, body: Bytes) -> Response {
     let name = format!("{service}/{method}");
-    if let Err(e) = guard(&config, &name, &headers) {
-        return fail(e);
-    }
+    let user = match guard(&config, &name, &headers) {
+        Ok(user) => user.cloned(),
+        Err(e) => return fail(e),
+    };
     let limit = match name.as_str() {
         "rkintone.Data/Import" | "rkintone.Kintone/Import" | "rkintone.Sites/Create" | "rkintone.Sites/Save" => IMPORT_LIMIT,
         "rkintone.Media/Append" => media::APPEND_LIMIT,
@@ -589,7 +595,15 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
         return respond(StatusCode::PAYLOAD_TOO_LARGE, "application/json", json!({ "code": "resource_exhausted", "message": "body is too large" }).to_string());
     }
     // 保存はディスクを待つので、別のスレッドで行う
-    match tokio::task::spawn_blocking(move || dispatch(&config.store, &name, &body)).await {
+    let task = tokio::task::spawn_blocking(move || {
+        let Some(user) = user else { return dispatch(&config.store, &name, &body) };
+        // 処理と同じ読み方で本文を読んで、権限を確かめる
+        user.authorize(&name, READ_ONLY.contains(&name.as_str()), || parse(&body))?;
+        let mut value = dispatch(&config.store, &name, &body)?;
+        user.filter(&name, &mut value);
+        Ok(value)
+    });
+    match task.await {
         Ok(Ok(value)) => respond(StatusCode::OK, "application/json", value.to_string()),
         Ok(Err(e)) => fail(e),
         Err(_) => fail(Error { code: "internal", message: "failed".into() }),

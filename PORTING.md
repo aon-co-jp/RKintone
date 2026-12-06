@@ -318,3 +318,23 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次は RKintone の利用者ごとの権限、ホームページビルダーのさらなる強化、pl2pl と RKintone の連携です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
 - English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: per-user permissions in RKintone, further website builder work, and pl2pl-RKintone integration. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
+
+## 2026-12-06 利用者ごとの権限 / Per-user permissions
+
+**日本語**
+- 環境変数 `RKINTONE_USERS` に JSON ファイルを指定すると、利用者ごとのトークンを使えます。例: `[{"name":"clerk","token_sha256":"<64桁>","write":true,"apps":[1]}]`。`apps` は `"all"` かアプリ番号の一覧で、省略はできません。
+- トークンのハッシュは `rkintone hash-token`(標準入力、16文字以上)で作ります。ファイルにトークンそのものは書きません。
+- アプリを限った利用者は、そのアプリのレコードの閲覧(`write:true` なら追加・更新・削除・CSV 読み込み)だけができます。表・サイト・写真と動画・全体の書き出しは使えません。`apps:"all"` で `write:false` は読み取り専用です。
+- 画面は利用者向けに隠していないので、許可されない操作はエラー表示になります。写真・動画の項目は表示できません。承認の流れと、利用者ごとの操作記録はありません。設定の変更は再起動で反映します。
+- 確認: 単体5件・API15件の試験と、起動した実サーバーに curl で許可・拒否(403・401)。**画面からの利用者ログインは未確認**です。
+
+**English**
+- Point `RKINTONE_USERS` at a JSON file to use per-user tokens, e.g. `[{"name":"clerk","token_sha256":"<64 hex>","write":true,"apps":[1]}]`. `apps` is `"all"` or a list of app numbers and cannot be omitted.
+- Create hashes with `rkintone hash-token` (stdin, 16+ characters). The file never holds the token itself.
+- App-limited users can only read records of their apps (add, update, delete and CSV import with `write:true`). Sheets, sites, media and full export are denied. `apps:"all"` with `write:false` is read-only.
+- The UI is not tailored per user, so disallowed actions show errors; photo and video fields cannot be displayed. No approval flow or per-user audit log. Changes need a restart.
+- Verified: 5 unit and 15 API tests, and allow/deny (403, 401) with curl against a running server. **Using a user token through the UI was not verified.**
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`COBOL_to`・`runo`・`aruaru-db`・`RPoem` を clone し、`runo/PORTING.md` の末尾を読んでください。期限は 2026-12-06 19:00。次はホームページビルダーのさらなる強化、利用者の画面対応、pl2pl と RKintone の連携です。音を鳴らす試験はしないでください。実測してから完了とし、秘密は書かず、新しい REST は作りません。毎回、日英で README・CLAUDE・PORTING・POLICY を更新し、commit・push・VPS 反映と再開メッセージを書いてください。返答は日本語のみです。
+- English: Continuing. Clone `pl2pl`, `RKintone`, `COBOL_to`, `runo`, `aruaru-db` and `RPoem` from `github.com/aon-co-jp`, then read the end of `runo/PORTING.md`. Deadline 2026-12-06 19:00. Next: further website builder work, per-user UI, and pl2pl-RKintone integration. No audio tests. Verify before reporting done, never write secrets, add no new REST. Update the four documents in Japanese and English each iteration, commit, push, update the VPS and write a resume message. Reply in Japanese only.
