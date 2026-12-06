@@ -29,6 +29,10 @@ dialog label { display: block; margin: 4px 0; }
 #printarea.nolines td { border-color: transparent; }
 #printarea .headline, #printarea .footline { border: 0; background: none; text-align: center; font-size: 9pt; }
 #printarea.mono * { color: #000 !important; background: none !important; }
+#printarea figure { margin: 8px 0; break-inside: avoid; }
+#printarea svg, #previewbox svg { max-width: 100%; height: auto; }
+#printarea.mono svg { filter: grayscale(1); }
+#printarea.center figure { text-align: center; }
 #printarea.center table { margin-left: auto; margin-right: auto; }
 #printarea tr { break-inside: avoid; }
 #printarea tr.pagebreak { break-before: page; }
