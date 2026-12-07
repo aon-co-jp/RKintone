@@ -168,18 +168,44 @@ function bindDatabase(root, call) {
     applyFilter(table);
   };
   // 一覧の検索(画面内で絞り込む。サーバーには問い合わせない)
-  const applyFilter = (table) => {
-    const box = table.parentElement && table.parentElement.querySelector('input[data-rk="search"]');
+  const PAGE = 20, pages = new WeakMap();
+  const applyFilter = (table, reset) => {
+    const parent = table.parentElement, box = parent && parent.querySelector('input[data-rk="search"]');
     const word = box ? box.value.trim().toLowerCase() : "";
-    for (const tr of table.tBodies[0] ? table.tBodies[0].rows : []) tr.hidden = word !== "" && !tr.textContent.toLowerCase().includes(word);
+    const rows = [...(table.tBodies[0] ? table.tBodies[0].rows : [])].filter((tr) => {
+      const hit = word === "" || tr.textContent.toLowerCase().includes(word);
+      if (!hit) tr.hidden = true;
+      return hit;
+    });
+    const last = Math.max(0, Math.ceil(rows.length / PAGE) - 1);
+    const page = reset ? 0 : Math.min(pages.get(table) || 0, last);
+    pages.set(table, page);
+    rows.forEach((tr, i) => { tr.hidden = i < page * PAGE || i >= (page + 1) * PAGE; });
+    const nav = parent && parent.querySelector('[data-rk="pager"]');
+    if (nav) {
+      nav.hidden = rows.length <= PAGE;
+      nav.querySelector("span").textContent = (page + 1) + " / " + (last + 1) + "(" + rows.length + ")";
+      nav.querySelector('[data-rk="prev"]').disabled = page === 0;
+      nav.querySelector('[data-rk="next"]').disabled = page >= last;
+    }
   };
   for (const table of root.querySelectorAll('table[data-rk="board"]')) {
     const parent = table.parentElement;
     if (!parent || parent.querySelector('input[data-rk="search"]')) continue;
     const box = document.createElement("input");
     box.type = "search"; box.placeholder = "検索 / Search"; box.setAttribute("data-rk", "search"); box.setAttribute("aria-label", "検索 / Search");
-    box.addEventListener("input", () => applyFilter(table));
+    box.addEventListener("input", () => applyFilter(table, true));
     parent.insertBefore(box, table);
+    const nav = document.createElement("p");
+    nav.setAttribute("data-rk", "pager"); nav.hidden = true;
+    const prev = document.createElement("button"), next = document.createElement("button"), label = document.createElement("span");
+    for (const [b, k, t, d] of [[prev, "prev", "前へ / Prev", -1], [next, "next", "次へ / Next", 1]]) {
+      b.type = "button"; b.setAttribute("data-rk", k); b.textContent = t;
+      b.addEventListener("click", () => { pages.set(table, (pages.get(table) || 0) + d); applyFilter(table); });
+    }
+    nav.append(prev, " ", label, " ", next);
+    parent.append(nav);
+    applyFilter(table, true);
   }
   const stopEditing = (form) => {
     form.removeAttribute("data-editing"); form.removeAttribute("data-revision"); form.reset();
