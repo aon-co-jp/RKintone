@@ -890,3 +890,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、起動時に保存先を選ぶ設定、aruaru-db 用の Backend(実サーバーでの確認が要る)、MongoDB(クレート追加の確認)、Access のクエリ取り込み、ページ分け。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo`, read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: a startup option to choose the backend, an aruaru-db Backend (needs a real server), MongoDB (confirm adding a crate), Access query import, paging. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 2026-12-07 起動時の保存先の選択(RKINTONE_STORAGE) / Choosing the storage at startup
+
+**日本語**
+- 追加: 環境変数 `RKINTONE_STORAGE`(空か `json` が標準)。`Store::open_named` が名前から保存先を選ぶ。`mongodb` と `aruaru-db` は、まだ作っていないので、黙って JSON に切り替えず、起動をエラーで止めて知らせる。知らない名前も同じ。
+- 実測: `cargo test` 成功(11 + 24)。実際に `RKINTONE_STORAGE=mongodb` で起動すると `not implemented yet (available: json)` で終了することを確認。
+- 未実装: MongoDB・aruaru-db の Backend 本体(クレートの追加と実サーバーでの確認が要る)。
+
+**English**
+- Added: env var `RKINTONE_STORAGE` (empty or `json` is the default). `Store::open_named` picks the backend by name. `mongodb` and `aruaru-db` are not built yet, so startup fails with a clear error instead of silently falling back to JSON; unknown names fail too.
+- Measured: `cargo test` passes (11 + 24). Starting the real binary with `RKINTONE_STORAGE=mongodb` exits with `not implemented yet (available: json)`.
+- Not done: the MongoDB and aruaru-db backends themselves (need a crate and a real server).
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、aruaru-db 用 Backend(実サーバーが要る)、MongoDB(クレート追加の確認)、Access のクエリ取り込み、ページ分け。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: an aruaru-db Backend (needs a real server), MongoDB (confirm adding a crate), Access query import, paging. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.

@@ -573,3 +573,14 @@ fn a_custom_storage_backend_receives_every_saved_change() {
     let again = Store::with_backend(Box::new(Memory(cell))).unwrap();
     assert!(again.read(|d| d.app(1).map(|a| a.name.clone())).unwrap() == "A");
 }
+
+#[test]
+fn the_storage_name_chooses_json_and_refuses_the_rest_loudly() {
+    let dir = std::env::temp_dir().join(format!("rk-storage-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(Store::open_named("", dir.join("a.json")).is_ok());
+    assert!(Store::open_named("JSON", dir.join("b.json")).is_ok());
+    assert!(Store::open_named("mongodb", dir.join("c.json")).err().unwrap().contains("not implemented"));
+    assert!(Store::open_named("nope", dir.join("d.json")).err().unwrap().contains("unknown"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

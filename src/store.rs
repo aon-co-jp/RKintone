@@ -286,6 +286,18 @@ impl Store {
         Ok(store)
     }
 
+    /// 設定の名前(RKINTONE_STORAGE)で保存先を選んで開く。空は "json"。
+    /// まだ作っていない保存先(mongodb・aruaru-db)は、黙って JSON にせず、エラーで知らせる。
+    pub fn open_named(storage: &str, path: PathBuf) -> Result<Self, String> {
+        match storage.trim().to_ascii_lowercase().as_str() {
+            "" | "json" => Self::open(path),
+            "mongodb" | "aruaru-db" | "aruaru_db" | "aruarudb" => {
+                Err(format!("RKINTONE_STORAGE={storage}: not implemented yet (available: json)"))
+            }
+            other => Err(format!("RKINTONE_STORAGE={other}: unknown (available: json)")),
+        }
+    }
+
     /// 好きな置き場所で開く。
     pub fn with_backend(backend: Box<dyn Backend>) -> Result<Self, String> {
         let data = match backend.load()? {
