@@ -1051,3 +1051,15 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、本物の Access ファイルでの実測(ファイルの用意が要る)、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したフォルダーをサーバーで配信した通し、Access のフォーム・レポートの取り込み。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: a real Access file measurement (needs a file), aruaru-db / MongoDB backends (need a real server or a crate), a full run of an exported folder served by a server, Access forms and reports import. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 現在の状態(2026-12-07 12:57) / Current status
+
+**日本語**
+- 名前: RKintone と RACCESS は同じリポジトリ(2 つの実行ファイル `rkintone`・`raccess`、名前だけが違う)。API は Connect のみ(`POST /rkintone.<Service>/<Method>`)で、REST は作らない。
+- できていること(実測済み): 表(Excel 風、罫線 ON/OFF と罫線のそろえ)/ アプリ・レコード・一覧・プロセス管理 / WEB サイトビルダー(登録フォーム・一覧、編集・削除・検索・20 件ずつのページ分け、Rust・Go・FastAPI の書き出しと窓口)/ データベース名の自動作成と変更・バックアップ・中身の削除 / Access の取り込み(表、単純なクエリは保存済み一覧、VBA)/ 保存先の差し替えの土台(`Backend` trait、`RKINTONE_STORAGE`)。`cargo test` は全件成功(ライブラリ 13・api 24)。
+- 未確認・未実装: 本物の Access ファイルでの取り込み(ファイルが無い)、MongoDB・aruaru-db の保存先、PHP の窓口、認証、書き出したサイトを別のサーバーで配信した通し、Access のフォーム・レポート・マクロの取り込み、Access への書き出し。最新 commit の CI は実行中で結果は未確認。
+
+**English**
+- Names: RKintone and RACCESS are the same repository (two binaries, `rkintone` and `raccess`; only the name differs). The API is Connect only (`POST /rkintone.<Service>/<Method>`); no REST.
+- Working (measured): Excel-like sheets (grid on/off, border alignment); apps, records, views, process management; the website builder (entry forms and boards with edit, delete, search and 20-row paging; Rust, Go and FastAPI exports with a gate); automatic database name, rename, backup and clearing; Access import (tables, simple queries as saved views, VBA); the base for switchable storage (`Backend` trait, `RKINTONE_STORAGE`). `cargo test` passes (13 library + 24 api).
+- Unverified / not built: import from a real Access file (none available), MongoDB and aruaru-db backends, the PHP gate, authentication, a full run of an exported site served by another server, import of Access forms, reports and macros, export to Access. CI of the latest commit was still running.
