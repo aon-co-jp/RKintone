@@ -937,3 +937,21 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名(同じリポジトリ)です。期限は 2026-12-07 15:00。まず CI を確認し、次に、編集(更新)の部品、保存先を切り替えられる形(JSON・MongoDB・aruaru-db を Rust の trait で分ける)、Access のクエリ(SQL)の取り込み、本物の Access ファイルでの `Access/Import` の実測(ファイルの用意かダウンロードの許可が要る)、PHP の窓口と実行確認(許可が必要)に進みます。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo` and read the end of `runo/PORTING.md`. RACCESS is a name of RKintone (same repository). Deadline 2026-12-07 15:00. Check CI, then the edit (update) block, a switchable storage layer (JSON, MongoDB, aruaru-db behind a Rust trait), Access query (SQL) import, measuring `Access/Import` on a real Access file (needs a file or permission to download), and the PHP gate and run check (needs permission). Verify before done, no secrets, no new REST, update the four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
+
+## 2026-12-07 サイトビルダー: 登録データの編集(更新) / Editing (updating) records from the site blocks
+
+**日本語**
+- 追加: 一覧(`board`)の各行に「編集」ボタン。押すと、同じアプリの登録フォーム(`entry`)にその行の値が入り、ボタンが「更新する」、「やめる」が出る。更新すると `rkintone.Records/Update`(ビルダーでは版の番号つき)で保存し、一覧が直る。「やめる」で元に戻る。
+- 書き出したサイトの窓口(Rust・Go・FastAPI)にも `Update` を足した(同じ検査: 必須・数・日付・選択肢・未知の項目。存在しない番号は 404、`id` か `values` が無ければ 400)。Add と Update の検査は 1 つの関数にまとめた。
+- 確認: 3 つのサーバーを実際に起動して同じ試験を行い、同じ結果になった(更新 200、必須の欠け・選択肢外 400、存在しない番号 404、`id` なし 400、更新のあとも追加と一覧が正しい)。実ブラウザで、編集ボタン→フォームに値が入る→更新→一覧が直る→サーバーの値と版が一致、やめるで元に戻ることを確認。`cargo test` は全件成功。
+- 制限: 書き出したサーバーには版の番号による衝突検出はない(最後に保存した人の値になる)。認証・検索・ページ分けは未実装。PHP は未対応。
+
+**English**
+- Added: each row of the list (`board`) has an "Edit" button. It fills the entry form (`entry`) of the same app with that row, the button becomes "Update" and a "Cancel" appears. Saving calls `rkintone.Records/Update` (with the revision number in the builder) and the list refreshes; "Cancel" restores the form.
+- The exported gates (Rust, Go, FastAPI) also accept `Update` (same validation: required, number, date, choice, unknown fields; an unknown id is 404, a missing `id` or `values` is 400). Validation for Add and Update is one shared function.
+- Verified: I started all three servers and ran the same test with identical results (update 200; missing required and a bad choice 400; unknown id 404; no `id` 400; add and list stay correct after an update). In a real browser: Edit fills the form, Update refreshes the list, the server value and revision match, Cancel restores the form. `cargo test` passes.
+- Limits: the exported servers have no revision-based conflict detection (the last save wins). Authentication, search and paging are not built. PHP is unsupported.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名(同じリポジトリ)です。期限は 2026-12-07 15:00。まず CI を確認し、次に、保存先を切り替えられる形(JSON・MongoDB・aruaru-db を Rust の trait で分ける)、Access のクエリ(SQL)の取り込み、一覧の検索とページ分け、本物の Access ファイルでの `Access/Import` の実測(ファイルの用意かダウンロードの許可が要る)、PHP の窓口(許可が必要)に進みます。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo` and read the end of `runo/PORTING.md`. RACCESS is a name of RKintone (same repository). Deadline 2026-12-07 15:00. Check CI, then the switchable storage layer (JSON, MongoDB, aruaru-db behind a Rust trait), Access query (SQL) import, search and paging for the list, measuring `Access/Import` on a real Access file (needs a file or permission to download), and the PHP gate (needs permission). Verify before done, no secrets, no new REST, update the four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
