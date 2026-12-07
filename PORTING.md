@@ -946,3 +946,17 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、本物の Access ファイルでの `Access/Import` の実測(ファイルの用意が要る)、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したサイトでの検索とページ分けの実行確認、Access のフォーム・レポートの取り込み。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: measure `Access/Import` on a real Access file (needs a file), aruaru-db / MongoDB backends (need a real server or a crate), run search and paging in an exported site, import Access forms and reports. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 2026-12-07 書き出したサイトの検索・ページ分けの確認 / Search and paging checked in the exported form
+
+**日本語**
+- 確認: 書き出したサイトの `db.js`(`DB_SCRIPT`、`bindDatabase` を文字列にしたもの)を、ビルダーとは別に評価し、45 行の表で試験した。20 行表示・「1 / 3(45)」、次へで `item21`、「item4」で絞ると 7 行で送り欄が隠れる。ビルダー内で関数を直接呼んだときと同じ結果。
+- 制限: これは `db.js` の文字列を実ブラウザの同じページで評価した確認。書き出したフォルダーを別のサーバーで配信して開いた通しではない。書き出したサーバー(Rust・Go・FastAPI)からの一覧の取得とあわせた確認は未実施。
+
+**English**
+- Checked: the exported site's `db.js` (`DB_SCRIPT`, `bindDatabase` as a string) was evaluated on its own and run on a 45-row table: 20 rows shown with "1 / 3(45)", Next shows `item21`, and searching "item4" gives 7 rows with the pager hidden. Same result as calling the function directly in the builder.
+- Limit: this evaluated the `db.js` string in a real browser page; it is not a full run of an exported folder served by another server. Combining it with list loading from the exported Rust, Go and FastAPI servers was not done.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、本物の Access ファイルでの実測(ファイルの用意が要る)、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したフォルダーをサーバーで配信した通し、Access のフォーム・レポートの取り込み。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: a real Access file measurement (needs a file), aruaru-db / MongoDB backends (need a real server or a crate), a full run of an exported folder served by a server, Access forms and reports import. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
