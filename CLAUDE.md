@@ -874,3 +874,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、保存先の切り替え(JSON・MongoDB・aruaru-db を Rust の trait で分ける)、Access のクエリ(SQL)の取り込み、ページ分け、本物の Access ファイルでの実測(ファイルの用意が要る)、PHP の窓口(許可が要る)。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo` and read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: switchable storage (JSON, MongoDB, aruaru-db behind a Rust trait), Access queries (SQL), paging, a real Access file measurement (needs a file), the PHP gate (needs permission). Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 2026-12-07 保存先の切り替えの土台(Backend trait) / Storage backend trait
+
+**日本語**
+- 追加: `store::Backend`(`load` / `save` / `name`)。データ全体の置き場所をこの trait の後ろに分けた。標準は `JsonFile`(従来どおり、一時ファイルに書いてから置き換える)。`Store::with_backend` で別の置き場所を渡せる。保存に失敗した変更を反映しない動きは変えていない。
+- 実測: `cargo test` 成功(11 + 23)。メモリ上の別実装で、保存の内容が渡り、開き直すと同じアプリが読めることを試験。既存の 22 件は変更なしで成功。
+- 未実装・未確認: MongoDB と aruaru-db の実装(クレートの追加と、実サーバーでの確認が要る)、起動時に保存先を選ぶ設定、写真・動画の置き場所の切り替え(今は JSON ファイルの隣のフォルダーのまま)。
+
+**English**
+- Added: `store::Backend` (`load` / `save` / `name`). Whole-data persistence now sits behind this trait; the default `JsonFile` behaves as before (temp file then rename). `Store::with_backend` accepts another backend. A failed save still leaves the change unapplied.
+- Measured: `cargo test` passes (11 + 23). A test with an in-memory backend checks that saved text reaches it and that reopening reads the same app. The existing 22 tests pass unchanged.
+- Not done / unverified: MongoDB and aruaru-db backends (need a crate and a real server), a startup option to choose the backend, and switching where photos and videos live (still beside the JSON file).
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、起動時に保存先を選ぶ設定、aruaru-db 用の Backend(実サーバーでの確認が要る)、MongoDB(クレート追加の確認)、Access のクエリ取り込み、ページ分け。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo`, read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: a startup option to choose the backend, an aruaru-db Backend (needs a real server), MongoDB (confirm adding a crate), Access query import, paging. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.

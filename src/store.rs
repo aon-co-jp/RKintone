@@ -233,31 +233,69 @@ pub fn check_values(fields: &[Field], mut values: Values) -> Result<Values, Erro
     Ok(values)
 }
 
+/// データ全体の置き場所。JSON のファイルが標準。MongoDB や aruaru-db は、この trait を実装して足す。
+pub trait Backend: Send + Sync {
+    /// 保存済みの JSON 文字列。まだ無ければ None。壊れていても勝手に空にしない(エラーにする)。
+    fn load(&self) -> Result<Option<String>, String>;
+    /// JSON 文字列を保存する。失敗したら、呼び出し側は変更を反映しない。
+    fn save(&self, text: &str) -> Result<(), String>;
+    fn name(&self) -> &'static str;
+}
+
+/// 標準の置き場所: 1 つの JSON ファイル(一時ファイルに書いてから置き換える)。
+pub struct JsonFile(pub PathBuf);
+
+impl Backend for JsonFile {
+    fn load(&self) -> Result<Option<String>, String> {
+        match std::fs::read_to_string(&self.0) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", self.0.display())),
+        }
+    }
+    fn save(&self, text: &str) -> Result<(), String> {
+        let temp = self.0.with_extension("tmp");
+        let mut file = std::fs::File::create(&temp).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut file, text.as_bytes()).and_then(|()| file.sync_all()).map_err(|e| e.to_string())?;
+        drop(file);
+        std::fs::rename(&temp, &self.0).map_err(|e| e.to_string())
+    }
+    fn name(&self) -> &'static str {
+        "json"
+    }
+}
+
 pub struct Store {
-    path: Option<PathBuf>,
+    backend: Option<Box<dyn Backend>>,
     data: Mutex<Data>,
     pub(crate) blobs: crate::media::Blobs,
 }
 
 impl Store {
     pub fn memory() -> Self {
-        Store { path: None, data: Mutex::new(Data::default()), blobs: crate::media::Blobs::Memory(Mutex::default()) }
+        Store { backend: None, data: Mutex::new(Data::default()), blobs: crate::media::Blobs::Memory(Mutex::default()) }
     }
 
     /// ファイルがあれば読む。壊れている場合は、空で上書きしないようにエラーにする。
     pub fn open(path: PathBuf) -> Result<Self, String> {
-        let data = match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                let limits = rust_json::Limits { max_bytes: MAX_DATA_BYTES, ..Default::default() };
-                rust_json::from_str_secure(&text, &limits).map_err(|e| format!("{}: {e}", path.display()))?
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Data::default(),
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        };
         // 写真と動画の中身は、データのファイル名に .media を足したフォルダーに置く
         let mut media = path.clone().into_os_string();
         media.push(".media");
-        Ok(Store { path: Some(path), data: Mutex::new(data), blobs: crate::media::Blobs::Dir(media.into()) })
+        let mut store = Self::with_backend(Box::new(JsonFile(path)))?;
+        store.blobs = crate::media::Blobs::Dir(media.into());
+        Ok(store)
+    }
+
+    /// 好きな置き場所で開く。
+    pub fn with_backend(backend: Box<dyn Backend>) -> Result<Self, String> {
+        let data = match backend.load()? {
+            Some(text) => {
+                let limits = rust_json::Limits { max_bytes: MAX_DATA_BYTES, ..Default::default() };
+                rust_json::from_str_secure(&text, &limits).map_err(|e| format!("{}: {e}", backend.name()))?
+            }
+            None => Data::default(),
+        };
+        Ok(Store { backend: Some(backend), data: Mutex::new(data), blobs: crate::media::Blobs::Memory(Mutex::default()) })
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&Data) -> Result<T, Error>) -> Result<T, Error> {
@@ -269,8 +307,8 @@ impl Store {
         let mut current = self.data.lock().unwrap_or_else(|e| e.into_inner());
         let mut next = current.clone();
         let result = f(&mut next)?;
-        if let Some(path) = &self.path {
-            save(path, &next).map_err(|e| {
+        if let Some(backend) = &self.backend {
+            save(backend.as_ref(), &next).map_err(|e| {
                 eprintln!("save failed: {e}");
                 Error { code: "internal", message: "could not save".into() }
             })?;
@@ -280,16 +318,12 @@ impl Store {
     }
 }
 
-fn save(path: &PathBuf, data: &Data) -> Result<(), String> {
+fn save(backend: &dyn Backend, data: &Data) -> Result<(), String> {
     let text = serde_json::to_string(data).map_err(|e| e.to_string())?;
     if text.len() > MAX_DATA_BYTES {
         return Err("data file would exceed 64 MiB".into());
     }
-    let temp = path.with_extension("tmp");
-    let mut file = std::fs::File::create(&temp).map_err(|e| e.to_string())?;
-    std::io::Write::write_all(&mut file, text.as_bytes()).and_then(|()| file.sync_all()).map_err(|e| e.to_string())?;
-    drop(file);
-    std::fs::rename(&temp, path).map_err(|e| e.to_string())
+    backend.save(&text)
 }
 
 impl Data {
