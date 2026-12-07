@@ -548,3 +548,28 @@ async fn an_access_import_of_something_else_is_refused_and_changes_nothing() {
     assert_eq!(call(&app, "Access/Import", json!({ "data_base64": "!!!" })).await.0, 400);
     assert_eq!(call(&app, "Database/Get", json!({})).await.1["apps"], 0);
 }
+
+#[test]
+fn a_custom_storage_backend_receives_every_saved_change() {
+    use rkintone::store::Backend;
+    use std::sync::{Arc, Mutex};
+    struct Memory(Arc<Mutex<Option<String>>>);
+    impl Backend for Memory {
+        fn load(&self) -> Result<Option<String>, String> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn save(&self, text: &str) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(text.to_string());
+            Ok(())
+        }
+        fn name(&self) -> &'static str {
+            "memory"
+        }
+    }
+    let cell = Arc::new(Mutex::new(None));
+    let store = Store::with_backend(Box::new(Memory(cell.clone()))).unwrap();
+    store.write(|d| d.create_app("A".into(), vec![rkintone::store::Field { code: "t".into(), label: "T".into(), kind: rkintone::store::FieldType::Text, required: false, options: Vec::new() }])).unwrap();
+    assert!(cell.lock().unwrap().as_deref().unwrap().contains("\"A\""));
+    let again = Store::with_backend(Box::new(Memory(cell))).unwrap();
+    assert!(again.read(|d| d.app(1).map(|a| a.name.clone())).unwrap() == "A");
+}
