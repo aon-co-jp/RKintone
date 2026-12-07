@@ -99,6 +99,9 @@ API トークン: <input id="ktoken" type="password" autocomplete="off" size="45
 <p><button type="button" id="exportall">全部を書き出す / Export everything</button>
 <button type="button" id="exportapp">開いているアプリを書き出す / Export this app</button></p>
 <p>読み込み / Import (.json): <input id="importall" type="file" accept=".json"> 既存のものは書き換えず、追加します(約4MBまで)。</p>
+<p class="writer">Microsoft Access から取り込む / Import from Access (.accdb .mdb): <input id="importaccess" type="file" accept=".accdb,.mdb"> パスワード / Password: <input id="accesspassword" type="password" autocomplete="off" size="12"><br>
+  <small>表がアプリに、行がレコードになります(元のファイルは変えません)。保存済みのクエリの SQL と VBA のソースは、下に表示します(約35MBまで)。 / Tables become apps and rows become records; the original file is not changed. Saved query SQL and VBA source are shown below (up to about 35 MB).</small></p>
+<div id="accessreport" hidden></div>
 <h2>コード出力 / Code output</h2>
 <div id="generate" data-kind="app"></div>
 </div>

@@ -538,3 +538,13 @@ async fn the_database_has_a_default_name_that_can_be_changed_and_cleared() {
     assert_eq!(call(&app, "Database/Clear", json!({ "confirm": "会社の顧客" })).await.0, 200);
     assert_eq!(call(&app, "Database/Get", json!({})).await.1["apps"], 0);
 }
+
+#[tokio::test]
+async fn an_access_import_of_something_else_is_refused_and_changes_nothing() {
+    use base64::Engine;
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
+    let data = base64::engine::general_purpose::STANDARD.encode(b"this is not an Access file at all");
+    assert_eq!(call(&app, "Access/Import", json!({ "data_base64": data })).await.0, 400);
+    assert_eq!(call(&app, "Access/Import", json!({ "data_base64": "!!!" })).await.0, 400);
+    assert_eq!(call(&app, "Database/Get", json!({})).await.1["apps"], 0);
+}
