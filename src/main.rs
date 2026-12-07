@@ -30,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(path) => rkintone::access::users(&std::fs::read_to_string(&path)?).map_err(|e| e.message)?,
         None => Vec::new(),
     };
-    let store = Store::open(data.into())?;
+    let store = Store::open_named(&std::env::var("RKINTONE_STORAGE").unwrap_or_default(), data.into())?;
     // 初回だけ、自動見積もりのサンプルを登録する
     store.write(|d| d.seed()).map_err(|e| e.message)?;
     // 初回だけ、データベースに既定の名前を自動で付ける(すでに名前があればそのまま)
