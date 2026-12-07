@@ -2,6 +2,7 @@
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
 pub mod access;
 pub mod access_import;
+pub mod access_query;
 pub mod apps;
 pub mod calc;
 pub mod csv;

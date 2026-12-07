@@ -914,3 +914,21 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、Access のクエリ取り込み、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したサイトでの検索とページ分けの実行確認。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: Access query import, aruaru-db / MongoDB backends (need a real server or a crate), running search and paging in an exported site. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 2026-12-07 Access のクエリを保存済み一覧にする / Access queries to saved views
+
+**日本語**
+- 追加: `access_query::to_view`。Access のクエリの SQL のうち、`SELECT … FROM 表 [WHERE 条件 AND 条件…] [ORDER BY 1 項目 [DESC]]` だけを、その表のアプリの保存済み一覧(絞り込み+並べ替え)にする。条件は `= <> > >= < <=` と `LIKE '*語*'`(部分一致)。`Access/Import` が表を取り込むとき、変換できたクエリを一覧として足し、できなかったものは理由つきで `notes` に残す(SQL は従来どおり `queries` に返す)。
+- 取り込まないもの(理由を返す): 結合・集計(GROUP BY・HAVING)・UNION・DISTINCT・TOP・OR・括弧・複数の表・複数の並べ替え・`'a*'` のような前方一致の LIKE・SELECT 以外。取り込んでいない表や項目を使うクエリも一覧にしない。
+- 実測: `cargo test` 成功(ライブラリ 13 件・api 24 件)。`to_view` は、変換できる形と、できない 6 通りの形を試験した。
+- **未確認**: 本物の Access ファイルでの通し(ファイルが無い)。jetdb の `query_to_sql` が実際に出す SQL の書き方(括弧や名前の囲み)が、ここで想定した形と一致するかは確かめていない。一致しない場合は「取り込まない」側に倒れる。
+
+**English**
+- Added: `access_query::to_view`. Of the SQL in an Access query, only `SELECT … FROM table [WHERE cond AND cond …] [ORDER BY one column [DESC]]` becomes a saved view (filters plus sort) of that table's app. Conditions: `= <> > >= < <=` and `LIKE '*word*'` (contains). When `Access/Import` imports tables it adds convertible queries as views and records the others in `notes` with a reason (the SQL is still returned in `queries`).
+- Not imported (with a reason): joins, aggregates (GROUP BY, HAVING), UNION, DISTINCT, TOP, OR, parentheses, several tables, several ORDER BY columns, prefix LIKE such as `'a*'`, anything but SELECT. Queries naming a table or column that was not imported are not turned into views.
+- Measured: `cargo test` passes (13 library + 24 api tests). `to_view` is tested on one convertible form and six unsupported ones.
+- **Unverified**: an end-to-end run on a real Access file (none available), and whether the SQL that jetdb's `query_to_sql` actually emits (brackets, quoting) matches the shapes assumed here. A mismatch falls on the "not imported" side.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、本物の Access ファイルでの `Access/Import` の実測(ファイルの用意が要る)、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したサイトでの検索とページ分けの実行確認、Access のフォーム・レポートの取り込み。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: measure `Access/Import` on a real Access file (needs a file), aruaru-db / MongoDB backends (need a real server or a crate), run search and paging in an exported site, import Access forms and reports. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
