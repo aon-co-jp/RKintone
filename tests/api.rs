@@ -523,3 +523,18 @@ async fn sites_can_hold_entry_and_board_blocks() {
     let (_, got) = call(&app, "Sites/Get", json!({ "site": 1 })).await;
     assert_eq!(got["content"]["pages"][0]["blocks"][1]["kind"], "board");
 }
+
+#[tokio::test]
+async fn the_database_has_a_default_name_that_can_be_changed_and_cleared() {
+    let app = router(Config { users: Default::default(), store: Store::memory(), token: None, read_token: None });
+    call(&app, "Apps/Create", json!({ "name": "a", "fields": [{ "code": "t", "label": "t", "type": "text", "required": false, "options": [] }] })).await;
+    let (status, info) = call(&app, "Database/Get", json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(info["apps"], 1);
+    assert_eq!(call(&app, "Database/Rename", json!({ "name": "会社の顧客" })).await.0, 200);
+    assert_eq!(call(&app, "Database/Get", json!({})).await.1["name"], "会社の顧客");
+    assert_eq!(call(&app, "Database/Rename", json!({ "name": "  " })).await.0, 400);
+    assert_eq!(call(&app, "Database/Clear", json!({ "confirm": "違う" })).await.0, 400);
+    assert_eq!(call(&app, "Database/Clear", json!({ "confirm": "会社の顧客" })).await.0, 200);
+    assert_eq!(call(&app, "Database/Get", json!({})).await.1["apps"], 0);
+}

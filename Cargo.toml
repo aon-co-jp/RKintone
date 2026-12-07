@@ -6,6 +6,15 @@ license = "MIT OR Apache-2.0"
 description = "Open-source, self-hosted business-app database written in Rust (apps, fields, records) with a Connect JSON API. Not affiliated with Cybozu."
 repository = "https://github.com/aon-co-jp/RKintone"
 
+[[bin]]
+name = "rkintone"
+path = "src/main.rs"
+
+# RACCESS は同じプログラムの別の名前(表示と既定のデータベース名だけが違う)
+[[bin]]
+name = "raccess"
+path = "src/main.rs"
+
 [dependencies]
 axum = "0.8"
 base64 = "0.22"

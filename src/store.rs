@@ -109,6 +109,9 @@ pub struct Data {
     pub media: BTreeMap<u64, crate::media::Media>,
     #[serde(default)]
     pub last_media: u64,
+    /// このデータベースの名前(初回に既定の名前を付け、あとで変えられる)
+    #[serde(default)]
+    pub database: String,
 }
 
 /// Connect のエラーコードと説明。
