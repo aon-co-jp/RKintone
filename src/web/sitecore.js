@@ -119,7 +119,9 @@ function entryForm(h, b, info) {
   send.setAttribute("type", "submit");
   const note = make(h, "p", "", null, "rk-msg");
   note.setAttribute("role", "status");
-  form.append(send, note);
+  const cancel = make(h, "button", "やめる / Cancel", null, "btn");
+  cancel.setAttribute("type", "button"); cancel.setAttribute("data-rk", "cancel"); cancel.setAttribute("hidden", "");
+  form.append(send, " ", cancel, note);
   return form;
 }
 function boardTable(h, b, info) {
@@ -131,9 +133,12 @@ function boardTable(h, b, info) {
   for (const r of info.records) {
     const tr = make(h, "tr");
     tr.append(...fields.map((f) => make(h, "td", r.values[f.code] || "")));
-    const cell = make(h, "td"), del = make(h, "button", "削除", null, "btn danger");
-    del.setAttribute("type", "button"); del.setAttribute("data-rk", "delete"); del.setAttribute("data-id", String(r.id));
-    cell.append(del); tr.append(cell); body.append(tr);
+    const cell = make(h, "td"), edit = make(h, "button", "編集", null, "btn"), del = make(h, "button", "削除", null, "btn danger");
+    for (const [button, act] of [[edit, "edit"], [del, "delete"]]) {
+      button.setAttribute("type", "button"); button.setAttribute("data-rk", act); button.setAttribute("data-id", String(r.id));
+      if (r.revision !== undefined) button.setAttribute("data-revision", String(r.revision));
+    }
+    cell.append(edit, " ", del); tr.append(cell); body.append(tr);
   }
   const top = make(h, "thead");
   top.append(head); t.append(top, body);
@@ -150,28 +155,62 @@ function bindDatabase(root, call) {
     body.replaceChildren(...found.records.map((r) => {
       const tr = document.createElement("tr");
       for (const code of codes) { const td = document.createElement("td"); td.textContent = r.values[code] || ""; tr.append(td); }
-      const cell = document.createElement("td"), del = document.createElement("button");
-      del.type = "button"; del.className = "btn danger"; del.textContent = "削除"; del.setAttribute("data-rk", "delete"); del.setAttribute("data-id", String(r.id));
-      cell.append(del); tr.append(cell);
+      const cell = document.createElement("td");
+      for (const [act, label, cls] of [["edit", "編集", "btn"], ["delete", "削除", "btn danger"]]) {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = cls; button.textContent = label; button.setAttribute("data-rk", act); button.setAttribute("data-id", String(r.id));
+        if (r.revision !== undefined) button.setAttribute("data-revision", String(r.revision));
+        cell.append(button, " ");
+      }
+      tr.append(cell);
       return tr;
     }));
+  };
+  const stopEditing = (form) => {
+    form.removeAttribute("data-editing"); form.removeAttribute("data-revision"); form.reset();
+    form.querySelector('[data-rk="cancel"]').hidden = true;
+    form.querySelector('button[type="submit"]').textContent = form.getAttribute("data-label");
   };
   const boards = (app) => [...root.querySelectorAll('table[data-rk="board"]')].filter((t) => Number(t.getAttribute("data-app")) === app);
   const refresh = (app) => Promise.all(boards(app).map(refill)).catch(() => {});
   for (const form of root.querySelectorAll('form[data-rk="add"]')) {
+    form.setAttribute("data-label", form.querySelector('button[type="submit"]').textContent);
     form.onsubmit = async (e) => {
       e.preventDefault();
       const note = form.querySelector(".rk-msg"), app = Number(form.getAttribute("data-app")), values = {};
       for (const el of form.elements) if (el.name && el.value !== "") values[el.name] = el.value;
-      try { await call("Records/Add", { app, values }); form.reset(); note.textContent = "登録しました / Saved"; await refresh(app); }
-      catch (err) { note.textContent = err.message; }
+      try {
+        const id = form.getAttribute("data-editing");
+        if (id) {
+          const body = { app, id: Number(id), values }, revision = form.getAttribute("data-revision");
+          if (revision) body.revision = Number(revision);
+          await call("Records/Update", body);
+          stopEditing(form);
+          note.textContent = "更新しました / Updated";
+        } else { await call("Records/Add", { app, values }); form.reset(); note.textContent = "登録しました / Saved"; }
+        await refresh(app);
+      } catch (err) { note.textContent = err.message; }
     };
+    form.querySelector('[data-rk="cancel"]').onclick = () => stopEditing(form);
   }
   for (const table of root.querySelectorAll('table[data-rk="board"]')) {
     table.onclick = async (e) => {
+      const app = Number(table.getAttribute("data-app")), editor = e.target.closest('[data-rk="edit"]');
+      if (editor) {
+        // 同じアプリの登録フォームに、この行の値を入れて、更新のしかたに切り替える
+        const form = [...root.querySelectorAll('form[data-rk="add"]')].find((f) => Number(f.getAttribute("data-app")) === app);
+        if (!form) return;
+        const row = editor.closest("tr"), codes = JSON.parse(table.getAttribute("data-fields"));
+        codes.forEach((code, i) => { if (form.elements[code]) form.elements[code].value = row.cells[i].textContent; });
+        form.setAttribute("data-editing", editor.getAttribute("data-id"));
+        if (editor.hasAttribute("data-revision")) form.setAttribute("data-revision", editor.getAttribute("data-revision")); else form.removeAttribute("data-revision");
+        form.querySelector('[data-rk="cancel"]').hidden = false;
+        form.querySelector('button[type="submit"]').textContent = "更新する / Update";
+        form.scrollIntoView({ block: "nearest" });
+        return;
+      }
       const button = e.target.closest('[data-rk="delete"]');
       if (!button || !confirm("削除しますか。元に戻せません。 / Delete this record? This cannot be undone.")) return;
-      const app = Number(table.getAttribute("data-app"));
       try { await call("Records/Delete", { app, id: Number(button.getAttribute("data-id")) }); await refresh(app); } catch (err) { alert(err.message); }
     };
     refill(table).catch(() => {});
@@ -374,8 +413,8 @@ function siteProblems(content) {
 // 書き出した静的サイトを、選んだ言語・フレームワークのサーバーで配る雛形。どれも 127.0.0.1 だけで待ち受け、../public を配る。
 const STACKS = {
   fastapi: ["Python・FastAPI", {
-    "fastapi/main.py": `"""書き出したサイトを配る。登録(Add)・一覧(List)・削除(Delete)だけを受ける窓口つき
-Serves the exported site and accepts only Add, List and Delete on the stored apps."""
+    "fastapi/main.py": `"""書き出したサイトを配る。登録(Add)・一覧(List)・更新(Update)・削除(Delete)だけを受ける窓口つき
+Serves the exported site and accepts only Add, List, Update and Delete on the stored apps."""
 import json
 import math
 import re
@@ -434,6 +473,21 @@ def check(field, value):
     return None
 
 
+def validate(entry, values):
+    fields = {f.get("code"): f for f in entry.get("fields", [])}
+    for name, value in values.items():
+        if name not in fields or not isinstance(value, str):
+            return name + ": unknown field or not text"
+        if value:
+            problem = check(fields[name], value)
+            if problem:
+                return problem
+    for name, field in fields.items():
+        if field.get("required") and not values.get(name):
+            return name + ": required"
+    return None
+
+
 @app.post("/rkintone.Records/{method}")
 async def records(method: str, request: Request):
     if request.headers.get("x-rkintone") != "1":
@@ -467,17 +521,9 @@ async def records(method: str, request: Request):
             values = q.get("values")
             if not isinstance(values, dict):
                 return fail(400, "invalid_argument", "values must be an object")
-            fields = {f.get("code"): f for f in entry.get("fields", [])}
-            for name, value in values.items():
-                if name not in fields or not isinstance(value, str):
-                    return fail(400, "invalid_argument", name + ": unknown field or not text")
-                if value:
-                    problem = check(fields[name], value)
-                    if problem:
-                        return fail(400, "invalid_argument", problem)
-            for name, field in fields.items():
-                if field.get("required") and not values.get(name):
-                    return fail(400, "invalid_argument", name + ": required")
+            problem = validate(entry, values)
+            if problem:
+                return fail(400, "invalid_argument", problem)
             if len(rows) >= MAX_RECORDS:
                 return fail(400, "invalid_argument", "too many records")
             number = max(int(entry.get("next", 1)), 1)
@@ -489,6 +535,23 @@ async def records(method: str, request: Request):
             except OSError:
                 return fail(500, "internal", "could not save")
             return {"record": record}
+        if method == "Update":
+            target, values = q.get("id"), q.get("values")
+            if not isinstance(target, int) or isinstance(target, bool) or not isinstance(values, dict):
+                return fail(400, "invalid_argument", "id and values are required")
+            problem = validate(entry, values)
+            if problem:
+                return fail(400, "invalid_argument", problem)
+            for index, row in enumerate(rows):
+                if row.get("id") == target:
+                    rows[index] = {"id": target, "values": values}
+                    entry["records"] = rows
+                    try:
+                        save()
+                    except OSError:
+                        return fail(500, "internal", "could not save")
+                    return {"record": rows[index]}
+            return fail(404, "not_found", "no such record")
         if method == "Delete":
             target = q.get("id")
             if not isinstance(target, int) or isinstance(target, bool):
@@ -528,8 +591,8 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
 `,
-    "axum/src/main.rs": `//! 書き出したサイトを配る。登録(Add)・一覧(List)・削除(Delete)だけを受ける窓口つき
-//! / Serves the exported site and accepts only Add, List and Delete on the stored apps.
+    "axum/src/main.rs": `//! 書き出したサイトを配る。登録(Add)・一覧(List)・更新(Update)・削除(Delete)だけを受ける窓口つき
+//! / Serves the exported site and accepts only Add, List, Update and Delete on the stored apps.
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
@@ -584,6 +647,25 @@ fn check(field: &Value, value: &str) -> Result<(), String> {
     }
 }
 
+fn validate(fields: &[Value], values: &serde_json::Map<String, Value>) -> Result<(), String> {
+    for (key, value) in values {
+        let known = fields.iter().find(|f| f["code"].as_str() == Some(key.as_str()));
+        let (Some(field), Some(text)) = (known, value.as_str()) else {
+            return Err(format!("{key}: unknown field or not text"));
+        };
+        if !text.is_empty() {
+            check(field, text)?;
+        }
+    }
+    for field in fields {
+        let code = field["code"].as_str().unwrap_or("");
+        if field["required"].as_bool() == Some(true) && values.get(code).and_then(Value::as_str).unwrap_or("").is_empty() {
+            return Err(format!("{code}: required"));
+        }
+    }
+    Ok(())
+}
+
 async fn records(State(db): State<Db>, Path(method): Path<String>, headers: HeaderMap, body: Bytes) -> Reply {
     if headers.get("x-rkintone").and_then(|v| v.to_str().ok()) != Some("1") {
         return reply(StatusCode::FORBIDDEN, "permission_denied", "missing x-rkintone header");
@@ -611,22 +693,8 @@ async fn records(State(db): State<Db>, Path(method): Path<String>, headers: Head
                 return reply(StatusCode::BAD_REQUEST, "invalid_argument", "values must be an object");
             };
             let fields = entry["fields"].as_array().cloned().unwrap_or_default();
-            for (key, value) in values {
-                let known = fields.iter().find(|f| f["code"].as_str() == Some(key.as_str()));
-                let (Some(field), Some(text)) = (known, value.as_str()) else {
-                    return reply(StatusCode::BAD_REQUEST, "invalid_argument", &format!("{key}: unknown field or not text"));
-                };
-                if !text.is_empty() {
-                    if let Err(message) = check(field, text) {
-                        return reply(StatusCode::BAD_REQUEST, "invalid_argument", &message);
-                    }
-                }
-            }
-            for field in &fields {
-                let code = field["code"].as_str().unwrap_or("");
-                if field["required"].as_bool() == Some(true) && values.get(code).and_then(Value::as_str).unwrap_or("").is_empty() {
-                    return reply(StatusCode::BAD_REQUEST, "invalid_argument", &format!("{code}: required"));
-                }
+            if let Err(message) = validate(&fields, values) {
+                return reply(StatusCode::BAD_REQUEST, "invalid_argument", &message);
             }
             if list.len() >= MAX_RECORDS {
                 return reply(StatusCode::BAD_REQUEST, "invalid_argument", "too many records");
@@ -637,6 +705,26 @@ async fn records(State(db): State<Db>, Path(method): Path<String>, headers: Head
             next.push(record.clone());
             entry["records"] = Value::Array(next);
             entry["next"] = json!(id + 1);
+            match save(&all) {
+                Ok(()) => (StatusCode::OK, Json(json!({ "record": record }))),
+                Err(_) => reply(StatusCode::INTERNAL_SERVER_ERROR, "internal", "could not save"),
+            }
+        }
+        "Update" => {
+            let (Some(id), Some(values)) = (q["id"].as_u64(), q["values"].as_object()) else {
+                return reply(StatusCode::BAD_REQUEST, "invalid_argument", "id and values are required");
+            };
+            let fields = entry["fields"].as_array().cloned().unwrap_or_default();
+            if let Err(message) = validate(&fields, values) {
+                return reply(StatusCode::BAD_REQUEST, "invalid_argument", &message);
+            }
+            let mut next = list;
+            let Some(slot) = next.iter_mut().find(|r| r["id"].as_u64() == Some(id)) else {
+                return reply(StatusCode::NOT_FOUND, "not_found", "no such record");
+            };
+            *slot = json!({ "id": id, "values": values });
+            let record = slot.clone();
+            entry["records"] = Value::Array(next);
             match save(&all) {
                 Ok(()) => (StatusCode::OK, Json(json!({ "record": record }))),
                 Err(_) => reply(StatusCode::INTERNAL_SERVER_ERROR, "internal", "could not save"),
@@ -676,8 +764,8 @@ async fn main() {
   }, "cd axum && cargo run --release"],
   go: ["Go・net/http", {
     "go/go.mod": "module site\n\ngo 1.22\n",
-    "go/main.go": `// 書き出したサイトを配る。登録(Add)・一覧(List)・削除(Delete)だけを受ける窓口つき
-// Serves the exported site and accepts only Add, List and Delete on the stored apps.
+    "go/main.go": `// 書き出したサイトを配る。登録(Add)・一覧(List)・更新(Update)・削除(Delete)だけを受ける窓口つき
+// Serves the exported site and accepts only Add, List, Update and Delete on the stored apps.
 package main
 
 import (
@@ -750,6 +838,38 @@ func check(f map[string]any, value string) error {
 	return nil
 }
 
+func validate(entry map[string]any, values map[string]any) error {
+	fields := map[string]map[string]any{}
+	all, _ := entry["fields"].([]any)
+	for _, x := range all {
+		if f, ok := x.(map[string]any); ok {
+			if code, ok := f["code"].(string); ok {
+				fields[code] = f
+			}
+		}
+	}
+	for key, v := range values {
+		f, known := fields[key]
+		text, isText := v.(string)
+		if !known || !isText {
+			return errors.New(key + ": unknown field or not text")
+		}
+		if text != "" {
+			if err := check(f, text); err != nil {
+				return err
+			}
+		}
+	}
+	for code, f := range fields {
+		if required, _ := f["required"].(bool); required {
+			if text, _ := values[code].(string); text == "" {
+				return errors.New(code + ": required")
+			}
+		}
+	}
+	return nil
+}
+
 func records(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("x-rkintone") != "1" {
 		fail(w, 403, "permission_denied", "missing x-rkintone header")
@@ -804,36 +924,9 @@ func records(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "invalid_argument", "values must be an object")
 			return
 		}
-		fields := map[string]map[string]any{}
-		all, _ := entry["fields"].([]any)
-		for _, x := range all {
-			if f, ok := x.(map[string]any); ok {
-				if code, ok := f["code"].(string); ok {
-					fields[code] = f
-				}
-			}
-		}
-		for key, v := range values {
-			f, known := fields[key]
-			text, isText := v.(string)
-			if !known || !isText {
-				fail(w, 400, "invalid_argument", key+": unknown field or not text")
-				return
-			}
-			if text != "" {
-				if err := check(f, text); err != nil {
-					fail(w, 400, "invalid_argument", err.Error())
-					return
-				}
-			}
-		}
-		for code, f := range fields {
-			if required, _ := f["required"].(bool); required {
-				if text, _ := values[code].(string); text == "" {
-					fail(w, 400, "invalid_argument", code+": required")
-					return
-				}
-			}
+		if err := validate(entry, values); err != nil {
+			fail(w, 400, "invalid_argument", err.Error())
+			return
 		}
 		if len(list) >= maxRecords {
 			fail(w, 400, "invalid_argument", "too many records")
@@ -846,6 +939,37 @@ func records(w http.ResponseWriter, r *http.Request) {
 		record := map[string]any{"id": next, "values": values}
 		entry["records"] = append(list, record)
 		entry["next"] = next + 1
+		if save() != nil {
+			fail(w, 500, "internal", "could not save")
+			return
+		}
+		reply(w, 200, map[string]any{"record": record})
+	case "Update":
+		id, hasID := q["id"].(float64)
+		values, hasValues := q["values"].(map[string]any)
+		if !hasID || !hasValues {
+			fail(w, 400, "invalid_argument", "id and values are required")
+			return
+		}
+		if err := validate(entry, values); err != nil {
+			fail(w, 400, "invalid_argument", err.Error())
+			return
+		}
+		var record map[string]any
+		for i, x := range list {
+			if rec, ok := x.(map[string]any); ok {
+				if rid, _ := rec["id"].(float64); rid == id {
+					record = map[string]any{"id": id, "values": values}
+					list[i] = record
+					break
+				}
+			}
+		}
+		if record == nil {
+			fail(w, 404, "not_found", "no such record")
+			return
+		}
+		entry["records"] = list
 		if save() != nil {
 			fail(w, 500, "internal", "could not save")
 			return
@@ -915,7 +1039,7 @@ function withStacks(files, chosen) {
   const guide = ["# 書き出したサイト / Exported site", "", "`public/` が公開用のファイルです。下のどれかで、http://127.0.0.1:8080/ に配れます。外へ公開するときは、Web サーバーやリバースプロキシの後ろに置いてください。",
     "`public/` holds the site. Serve it at http://127.0.0.1:8080/ with any of these; put it behind a web server or reverse proxy to publish.", ""];
   for (const id of picked) guide.push("- " + STACKS[id][0] + ": `" + STACKS[id][2] + "`");
-  if (data) guide.push("", hasGate ? "登録フォームと一覧は、Rust・axum、Go、FastAPI のサーバーが `data/db.json` に保存します。受けるのは登録(Add)・一覧(List)・削除(Delete)だけです。公開するときは、前に Web サーバーを置き、書き込みを許す相手を絞ってください。 / With the Rust, Go or FastAPI server, the entry form and list store data in `data/db.json` and accept only Add, List and Delete. Put a web server in front and limit who may write." : "登録フォームと一覧を動かすには Rust・axum、Go、FastAPI のどれかを選んでください(PHP は未対応です)(いまの選択では動きません)。 / Choose Rust, Go or FastAPI (not PHP) to make the entry form and list work (they will not work with this choice).");
+  if (data) guide.push("", hasGate ? "登録フォームと一覧は、Rust・axum、Go、FastAPI のサーバーが `data/db.json` に保存します。受けるのは登録(Add)・一覧(List)・更新(Update)・削除(Delete)だけです。公開するときは、前に Web サーバーを置き、書き込みを許す相手を絞ってください。 / With the Rust, Go or FastAPI server, the entry form and list store data in `data/db.json` and accept only Add, List, Update and Delete. Put a web server in front and limit who may write." : "登録フォームと一覧を動かすには Rust・axum、Go、FastAPI のどれかを選んでください(PHP は未対応です)(いまの選択では動きません)。 / Choose Rust, Go or FastAPI (not PHP) to make the entry form and list work (they will not work with this choice).");
   return [...files.filter(([n]) => n !== "PUBLISH.txt").map(([n, d]) => ["public/" + n, d]),
     ...(data && hasGate ? [["data/db.json", data[1]]] : []),
     ...picked.flatMap((id) => Object.entries(STACKS[id][1])), ["README.md", guide.join("\n") + "\n"]];
