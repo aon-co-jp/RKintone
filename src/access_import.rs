@@ -151,7 +151,42 @@ pub fn read_access(bytes: Vec<u8>, password: Option<&str>) -> Result<Imported, S
     if apps.is_empty() {
         return Err("no usable table was found in the Access file".into());
     }
-    let queries = read_queries(&mut reader).map(|qs| qs.iter().map(|q| (q.name.clone(), query_to_sql(q))).collect()).unwrap_or_default();
+    let queries: Vec<(String, String)> = read_queries(&mut reader).map(|qs| qs.iter().map(|q| (q.name.clone(), query_to_sql(q))).collect()).unwrap_or_default();
+    // 単純な SELECT は、そのアプリの保存済み一覧にする。ほかは SQL のまま報告するだけ。
+    for (qname, sql) in &queries {
+        match crate::access_query::to_view(qname, sql) {
+            Ok((table, mut view)) => {
+                let Some(app) = apps.iter_mut().find(|a| a["name"] == table.as_str()) else {
+                    notes.push(format!("クエリ `{qname}`: 表 `{table}` を移していないので一覧にしません / table not imported, no view"));
+                    continue;
+                };
+                let code_of = |label: &str| app["fields"].as_array().and_then(|f| f.iter().find(|x| x["label"] == label)).and_then(|x| x["code"].as_str()).map(String::from);
+                let mut missing = None;
+                for f in &mut view.filters {
+                    match code_of(&f.field) {
+                        Some(c) => f.field = c,
+                        None => missing = Some(f.field.clone()),
+                    }
+                }
+                if let Some(sort) = view.sort.take() {
+                    match code_of(&sort) {
+                        Some(c) => view.sort = Some(c),
+                        None => missing = Some(sort),
+                    }
+                }
+                if let Some(m) = missing {
+                    notes.push(format!("クエリ `{qname}`: 項目 `{m}` を移していないので一覧にしません / column not imported, no view"));
+                    continue;
+                }
+                let list = app.as_object_mut().and_then(|o| Some(o.entry("views").or_insert_with(|| json!([])))).and_then(|v| v.as_array_mut());
+                if let Some(list) = list {
+                    list.push(serde_json::to_value(&view).unwrap_or(Json::Null));
+                    notes.push(format!("クエリ `{qname}` → `{table}` の一覧 / saved view"));
+                }
+            }
+            Err(why) => notes.push(format!("クエリ `{qname}`: 一覧にしません({why})")),
+        }
+    }
     let vba = read_vba_project(&mut reader).map(|p| p.modules.into_iter().map(|m| (m.name, m.source)).collect()).unwrap_or_default();
     Ok(Imported { package: json!({ "format": "rkintone-package", "apps": apps }), notes, queries, vba })
 }
