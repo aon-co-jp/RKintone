@@ -850,3 +850,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名(同じリポジトリ)です。期限は 2026-12-07 15:00。まず CI を確認し、次に、保存先を切り替えられる形(JSON・MongoDB・aruaru-db を Rust の trait で分ける)、Access のクエリ(SQL)の取り込み、一覧の検索とページ分け、本物の Access ファイルでの `Access/Import` の実測(ファイルの用意かダウンロードの許可が要る)、PHP の窓口(許可が必要)に進みます。実測してから完了、秘密は書かず、新しい REST は作らない。確認不要で進め、毎回日英で4文書を更新して commit・push・VPS 反映。返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo` and read the end of `runo/PORTING.md`. RACCESS is a name of RKintone (same repository). Deadline 2026-12-07 15:00. Check CI, then the switchable storage layer (JSON, MongoDB, aruaru-db behind a Rust trait), Access query (SQL) import, search and paging for the list, measuring `Access/Import` on a real Access file (needs a file or permission to download), and the PHP gate (needs permission). Verify before done, no secrets, no new REST, update the four docs in Japanese and English each time, commit, push, fast-forward the VPS. Reply in Japanese.
+
+## 2026-12-07 サイトビルダー: 一覧の検索欄 / Search box on the board
+
+**日本語**
+- 追加: 一覧(`board`)の上に「検索 / Search」欄。入力した語を含まない行を、画面内で隠す(大小文字は区別しない)。サーバーには問い合わせない。登録・更新・削除で一覧を描き直したときも、絞り込みは保たれる。ビルダーの画面と書き出したサイトの `db.js` で同じ関数 `bindDatabase` を使う。
+- 実測: `cargo test` 成功(11+22)。実ブラウザで、2 行の表に「ban」と入力すると、`apple` の行だけが隠れ `banana` は残ることを確認。
+- 未確認・制限: 書き出したサイトでの検索の実行、ページ分け(ページ送り)は未実装。一覧は最大 500 件まで読み込み、その範囲での絞り込みになる。
+
+**English**
+- Added: a "検索 / Search" box above each board; rows not containing the typed text (case-insensitive) are hidden in the page, with no server call. The filter survives redraws after add, update and delete. The builder and exported sites share `bindDatabase`.
+- Measured: `cargo test` passes (11+22). In a real browser, typing "ban" into a two-row table hid `apple` and kept `banana`.
+- Unverified / limits: running the search in an exported site; paging is not implemented. The board loads at most 500 records, so filtering covers that range.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、保存先の切り替え(JSON・MongoDB・aruaru-db を Rust の trait で分ける)、Access のクエリ(SQL)の取り込み、ページ分け、本物の Access ファイルでの実測(ファイルの用意が要る)、PHP の窓口(許可が要る)。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control` and `runo` and read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: switchable storage (JSON, MongoDB, aruaru-db behind a Rust trait), Access queries (SQL), paging, a real Access file measurement (needs a file), the PHP gate (needs permission). Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.

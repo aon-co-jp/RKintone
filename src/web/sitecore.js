@@ -165,7 +165,22 @@ function bindDatabase(root, call) {
       tr.append(cell);
       return tr;
     }));
+    applyFilter(table);
   };
+  // 一覧の検索(画面内で絞り込む。サーバーには問い合わせない)
+  const applyFilter = (table) => {
+    const box = table.parentElement && table.parentElement.querySelector('input[data-rk="search"]');
+    const word = box ? box.value.trim().toLowerCase() : "";
+    for (const tr of table.tBodies[0] ? table.tBodies[0].rows : []) tr.hidden = word !== "" && !tr.textContent.toLowerCase().includes(word);
+  };
+  for (const table of root.querySelectorAll('table[data-rk="board"]')) {
+    const parent = table.parentElement;
+    if (!parent || parent.querySelector('input[data-rk="search"]')) continue;
+    const box = document.createElement("input");
+    box.type = "search"; box.placeholder = "検索 / Search"; box.setAttribute("data-rk", "search"); box.setAttribute("aria-label", "検索 / Search");
+    box.addEventListener("input", () => applyFilter(table));
+    parent.insertBefore(box, table);
+  }
   const stopEditing = (form) => {
     form.removeAttribute("data-editing"); form.removeAttribute("data-revision"); form.reset();
     form.querySelector('[data-rk="cancel"]').hidden = true;
