@@ -898,3 +898,19 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、aruaru-db 用 Backend(実サーバーが要る)、MongoDB(クレート追加の確認)、Access のクエリ取り込み、ページ分け。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: an aruaru-db Backend (needs a real server), MongoDB (confirm adding a crate), Access query import, paging. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 2026-12-07 サイトビルダー: 一覧のページ分け / Paging on the board
+
+**日本語**
+- 追加: 一覧(`board`)を 20 件ずつ表示し、「前へ / 次へ」と「ページ / 全ページ(件数)」を出す。20 件以内なら送り欄は隠れる。検索で絞り込んだ結果にもページ分けが効き、検索語を変えると 1 ページ目に戻る。画面内の処理で、ビルダーと書き出したサイトの `db.js` で同じ関数を使う。
+- 実測: 実ブラウザで 45 行の表を試験。1 ページ目=20 行(`item1` から)・「1 / 3(45)」、次へで `item21`、もう一度で 5 行(`item41` から)と「次へ」が無効、「item4」で絞ると 7 行(`item4`・`item40`〜`item45`)で送り欄が隠れた。`cargo test` 成功。
+- 制限: 読み込みは最大 500 件のまま(それ以上は表示されない)。書き出したサイトでの実行は未確認。
+
+**English**
+- Added: boards show 20 rows per page with Prev / Next and "page / pages (count)"; the pager hides when 20 rows or fewer fit. Paging applies to search results, and changing the search term returns to page 1. It is in-page code shared by the builder and the exported `db.js`.
+- Measured: a real browser with a 45-row table: page 1 shows 20 rows from `item1` with "1 / 3(45)"; Next shows `item21`; again shows 5 rows from `item41` with Next disabled; searching "item4" gives 7 rows and hides the pager. `cargo test` passes.
+- Limits: loading is still capped at 500 records; running it in an exported site is unverified.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、Access のクエリ取り込み、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したサイトでの検索とページ分けの実行確認。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: Access query import, aruaru-db / MongoDB backends (need a real server or a crate), running search and paging in an exported site. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
