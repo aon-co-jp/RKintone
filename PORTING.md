@@ -960,3 +960,33 @@
 **引っ越し可能な再開メッセージ / Portable resume message**
 - 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾を読んでください。RACCESS は RKintone の別名です。期限は 2026-12-07 15:00。次は、本物の Access ファイルでの実測(ファイルの用意が要る)、aruaru-db・MongoDB の Backend(実サーバー・クレート追加の確認が要る)、書き出したフォルダーをサーバーで配信した通し、Access のフォーム・レポートの取り込み。実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
 - English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md`. RACCESS is another name of RKintone. Deadline 2026-12-07 15:00. Next: a real Access file measurement (needs a file), aruaru-db / MongoDB backends (need a real server or a crate), a full run of an exported folder served by a server, Access forms and reports import. Verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
+
+## 2026-12-07 現状と完成予定(ループ停止時点) / Status and planned work at the loop stop
+
+**日本語(現状・実測済み)**
+- RKintone = RACCESS(同じリポジトリ、実行ファイル `rkintone`・`raccess`)。API は Connect のみ。
+- 表(Excel 風・罫線 ON/OFF とそろえ)、アプリ・レコード・一覧・プロセス管理、WEB サイトビルダー(登録・編集・削除・検索・20 件ずつのページ分け。Rust・Go・FastAPI の書き出しと窓口)、データベース名の自動作成・変更・バックアップ・削除、Access 取り込み(表・単純なクエリ→保存済み一覧・VBA)、保存先の土台(`Backend` trait・`RKINTONE_STORAGE`)。`cargo test` 全件成功(13 + 24)。pl2pl は RKintone / Kintone と相互変換(`sql2kintone`・`rkintone2kintone` ほか)。
+- 直近の CI: `18acfea` までの commit は成功。今回の docs commit の結果は未確認。VPS(`/root/repository/RKintone`)は最新へ fast-forward 済み(ソースのみ。ビルド・再起動はしていない)。
+
+**完成予定(未了)**
+1. 本物の Access ファイルでの `Access/Import` の実測(ファイルの用意が要る)。jetdb が出す SQL の形が `to_view` の想定と合うかも確認。
+2. aruaru-db・MongoDB の `Backend`(実サーバー・クレート追加の確認が要る)。写真・動画の置き場所の切り替え。
+3. 書き出したサイトを別のサーバーで配信した通し(Rust・Go・FastAPI の一覧取得と検索・ページ分けの組み合わせ)。版番号による衝突検出と認証。PHP の窓口(php-cli の導入許可が要る)。
+4. Access のフォーム・レポート・マクロ・リレーションの取り込み、Access への書き出し。一覧の 500 件上限をなくす(サーバー側のページ分け)。
+5. Rust+RPoRea / Poem+HTML5・CSS3・TypeScript・Bootstrap の画面構成の選択。
+
+**English (status, measured)**
+- RKintone = RACCESS (same repository; binaries `rkintone` and `raccess`). Connect-only API.
+- Sheets (Excel-like, grid on/off and alignment), apps, records, views, process management, the website builder (add, edit, delete, search, 20-row paging; Rust, Go and FastAPI exports with a gate), automatic database name with rename, backup and clearing, Access import (tables, simple queries as saved views, VBA), the storage base (`Backend` trait, `RKINTONE_STORAGE`). `cargo test` all pass (13 + 24). pl2pl converts to and from RKintone / Kintone (`sql2kintone`, `rkintone2kintone` and more).
+- CI: commits up to `18acfea` are green; the result of this docs commit is unchecked. The VPS clone (`/root/repository/RKintone`) is fast-forwarded (source only; nothing built or restarted).
+
+**Planned (open)**
+1. Measure `Access/Import` on a real Access file (needs a file); check that jetdb's SQL matches what `to_view` assumes.
+2. aruaru-db and MongoDB backends (need a real server or a crate); switching where photos and videos live.
+3. A full run of an exported site served by another server (list loading with search and paging against the Rust, Go and FastAPI servers); revision-conflict detection and authentication; the PHP gate (needs permission to install php-cli).
+4. Import of Access forms, reports, macros and relationships, and export to Access; lifting the 500-record list cap (server-side paging).
+5. Choosing the front end: Rust + RPoRea or Poem + HTML5, CSS3, TypeScript, Bootstrap.
+
+**引っ越し可能な再開メッセージ / Portable resume message**
+- 日本語: 前の続きです。`github.com/aon-co-jp/pl2pl`・`RKintone`・`version-control`・`runo` を clone し、`runo/PORTING.md` の末尾と RKintone の README の「現状と完成予定」を読んでください。RACCESS は RKintone の別名です。上の「完成予定」を 1 から順に、実測してから完了、秘密は書かない、新しい REST は作らない、毎回日英で 4 文書を更新して commit・push・VPS 反映、返答は日本語のみ。
+- English: Continuing. Clone `aon-co-jp/pl2pl`, `RKintone`, `version-control`, `runo`; read the end of `runo/PORTING.md` and RKintone's README "Status and planned work". RACCESS is another name of RKintone. Work through the planned items from 1, verify before claiming done, no secrets, no new REST, update the four docs in Japanese and English, commit, push and update the VPS each time, reply in Japanese.
