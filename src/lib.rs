@@ -1,6 +1,7 @@
 //! RKintone: Rust 製の自前運用できる業務アプリ用データベース。API は Connect(JSON)で、REST はありません。
 //! RKintone: a self-hosted business-app database in Rust. The API is Connect (JSON); there is no REST.
 pub mod access;
+pub mod access_import;
 pub mod apps;
 pub mod calc;
 pub mod csv;
@@ -33,6 +34,8 @@ use store::{invalid, Error, Field, Store, Values};
 const BODY_LIMIT: usize = 64 * 1024;
 /// まとめての読み込みだけは大きい本文を受け付ける。
 const IMPORT_LIMIT: usize = 4 * 1024 * 1024;
+/// Access のファイル(base64 にした本文)の大きさの上限
+const ACCESS_LIMIT: usize = 48 * 1024 * 1024;
 
 pub struct Config {
     pub store: Store,
@@ -294,6 +297,14 @@ struct CreateSite {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ImportAccess {
+    data_base64: String,
+    #[serde(default)]
+    password: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RenameDatabase {
     name: String,
 }
@@ -332,8 +343,12 @@ struct ListRecords {
 }
 
 fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
+    parse_up_to(body, IMPORT_LIMIT)
+}
+
+fn parse_up_to<T: DeserializeOwned>(body: &[u8], max_bytes: usize) -> Result<T, Error> {
     let text = std::str::from_utf8(body).map_err(|_| invalid("body is not UTF-8"))?;
-    let limits = rust_json::Limits { max_bytes: IMPORT_LIMIT, max_depth: 16, ..Default::default() };
+    let limits = rust_json::Limits { max_bytes, max_depth: 16, ..Default::default() };
     // 重複キーを含む本文は拒否する
     let value = rust_json::parse_secure(text, &limits).map_err(|e| invalid(e.to_string()))?;
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
@@ -607,6 +622,15 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
             let q: ImportData = parse(body)?;
             store.write(|d| d.import(q.package)).map(|(apps, sheets, templates)| json!({ "apps": apps, "sheets": sheets, "templates": templates }))
         }
+        "rkintone.Access/Import" => {
+            use base64::Engine;
+            let q: ImportAccess = parse_up_to(body, ACCESS_LIMIT)?;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(q.data_base64.as_bytes()).map_err(|_| invalid("data_base64 is not base64"))?;
+            let read = access_import::read_access(bytes, q.password.as_deref()).map_err(invalid)?;
+            let package = serde_json::from_value(read.package).map_err(|e| invalid(e.to_string()))?;
+            let (apps, _, _) = store.write(|d| d.import(package))?;
+            Ok(json!({ "apps": apps, "notes": read.notes, "queries": read.queries.iter().map(|(n, s)| json!({ "name": n, "sql": s })).collect::<Vec<_>>(), "vba": read.vba.iter().map(|(n, s)| json!({ "name": n, "source": s })).collect::<Vec<_>>() }))
+        }
         "rkintone.Code/Generate" => {
             let q: generate::Request = parse(body)?;
             store.read(|d| d.generate(&q).map(|files| json!({ "files": files })))
@@ -699,6 +723,7 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
     };
     let limit = match name.as_str() {
         "rkintone.Data/Import" | "rkintone.Kintone/Import" | "rkintone.Sites/Create" | "rkintone.Sites/Save" => IMPORT_LIMIT,
+        "rkintone.Access/Import" => ACCESS_LIMIT,
         "rkintone.Media/Append" => media::APPEND_LIMIT,
         _ => BODY_LIMIT,
     };

@@ -537,6 +537,40 @@ $("dbclear").onclick = () => run(async () => {
   $("message").textContent = "中身を消しました / Cleared";
 });
 
+// ── Access の取り込み ──
+function bytesToBase64(bytes) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+$("importaccess").onchange = (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  run(async () => {
+    if (file.size > 35 * 1024 * 1024) throw new Error("ファイルが大きすぎます(約35MBまで) / The file is too large (about 35 MB)");
+    $("message").textContent = "取り込み中 / Importing";
+    const body = { data_base64: bytesToBase64(new Uint8Array(await file.arrayBuffer())) };
+    if ($("accesspassword").value) body.password = $("accesspassword").value;
+    const done = await call("Access/Import", body);
+    await listApps(); await loadDatabase();
+    const box = $("accessreport");
+    box.replaceChildren();
+    const add = (tag, text) => { const e = element(tag, text); box.append(e); return e; };
+    add("h3", "取り込みの報告 / Import report");
+    const notes = add("pre", done.notes.join("\n"));
+    notes.style.whiteSpace = "pre-wrap";
+    for (const [title, list, key] of [["保存済みのクエリ(SQL) / Saved queries", done.queries, "sql"], ["VBA のソース(pl2pl vba2py で Python にできます) / VBA source", done.vba, "source"]]) {
+      if (!list.length) continue;
+      const details = add("details", "");
+      details.append(element("summary", title + ": " + list.length));
+      for (const item of list) { details.append(element("h4", item.name)); const pre = element("pre", item[key]); pre.style.whiteSpace = "pre-wrap"; details.append(pre); }
+    }
+    box.hidden = false;
+    $("message").textContent = done.apps + " 個のアプリを取り込みました / apps imported";
+  });
+};
+
 async function exportPackage(only) {
   const { package: data } = await call("Data/Export", only);
   const link = element("a");

@@ -18,6 +18,7 @@ path = "src/main.rs"
 [dependencies]
 axum = "0.8"
 base64 = "0.22"
+jetdb = "0.4.0"
 rust-json = { git = "https://github.com/aon-co-jp/RS-JSON" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
