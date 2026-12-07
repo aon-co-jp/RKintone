@@ -374,13 +374,135 @@ function siteProblems(content) {
 // 書き出した静的サイトを、選んだ言語・フレームワークのサーバーで配る雛形。どれも 127.0.0.1 だけで待ち受け、../public を配る。
 const STACKS = {
   fastapi: ["Python・FastAPI", {
-    "fastapi/main.py": `"""書き出したサイトを配る / Serves the exported site (public/)."""
+    "fastapi/main.py": `"""書き出したサイトを配る。登録(Add)・一覧(List)・削除(Delete)だけを受ける窓口つき
+Serves the exported site and accepts only Add, List and Delete on the stored apps."""
+import json
+import math
+import re
+import threading
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+ROOT = Path(__file__).resolve().parent.parent
+DB_FILE = ROOT / "data" / "db.json"
+MAX_BODY = 64 * 1024
+MAX_RECORDS = 5000
+DATE = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")
+lock = threading.Lock()
+
+
+def load():
+    try:
+        data = json.loads(DB_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+DB = load()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def fail(status, code, message):
+    return JSONResponse({"code": code, "message": message}, status_code=status)
+
+
+def save():
+    temp = DB_FILE.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(DB, ensure_ascii=False), encoding="utf-8")
+    temp.replace(DB_FILE)
+
+
+def check(field, value):
+    code = field.get("code", "")
+    if len(value) > 2000:
+        return code + ": too long"
+    kind = field.get("type", "text")
+    if kind == "number":
+        try:
+            if not math.isfinite(float(value)):
+                raise ValueError
+        except ValueError:
+            return code + ": not a number"
+    elif kind == "date" and not DATE.match(value):
+        return code + ": not a date (YYYY-MM-DD)"
+    elif kind == "choice" and value not in field.get("options", []):
+        return code + ": not one of the options"
+    return None
+
+
+@app.post("/rkintone.Records/{method}")
+async def records(method: str, request: Request):
+    if request.headers.get("x-rkintone") != "1":
+        return fail(403, "permission_denied", "missing x-rkintone header")
+    if not request.headers.get("content-type", "").startswith("application/json"):
+        return fail(415, "invalid_argument", "content-type must be application/json")
+    size, chunks = 0, []
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_BODY:
+            return fail(413, "invalid_argument", "body too large")
+        chunks.append(chunk)
+    try:
+        q = json.loads(b"".join(chunks))
+    except ValueError:
+        return fail(400, "invalid_argument", "invalid JSON")
+    if not isinstance(q, dict):
+        return fail(400, "invalid_argument", "body must be an object")
+    number = q.get("app")
+    key = str(number) if isinstance(number, int) and not isinstance(number, bool) else ""
+    with lock:
+        entry = DB.get(key)
+        if not isinstance(entry, dict):
+            return fail(404, "not_found", "unknown app")
+        rows = entry.get("records", [])
+        if method == "List":
+            limit = q.get("limit", 500)
+            limit = min(limit, 500) if isinstance(limit, int) and limit >= 0 else 500
+            return {"records": rows[:limit], "total": len(rows)}
+        if method == "Add":
+            values = q.get("values")
+            if not isinstance(values, dict):
+                return fail(400, "invalid_argument", "values must be an object")
+            fields = {f.get("code"): f for f in entry.get("fields", [])}
+            for name, value in values.items():
+                if name not in fields or not isinstance(value, str):
+                    return fail(400, "invalid_argument", name + ": unknown field or not text")
+                if value:
+                    problem = check(fields[name], value)
+                    if problem:
+                        return fail(400, "invalid_argument", problem)
+            for name, field in fields.items():
+                if field.get("required") and not values.get(name):
+                    return fail(400, "invalid_argument", name + ": required")
+            if len(rows) >= MAX_RECORDS:
+                return fail(400, "invalid_argument", "too many records")
+            number = max(int(entry.get("next", 1)), 1)
+            record = {"id": number, "values": values}
+            rows.append(record)
+            entry["records"], entry["next"] = rows, number + 1
+            try:
+                save()
+            except OSError:
+                return fail(500, "internal", "could not save")
+            return {"record": record}
+        if method == "Delete":
+            target = q.get("id")
+            if not isinstance(target, int) or isinstance(target, bool):
+                return fail(400, "invalid_argument", "id is required")
+            kept = [r for r in rows if r.get("id") != target]
+            if len(kept) == len(rows):
+                return fail(404, "not_found", "no such record")
+            entry["records"] = kept
+            try:
+                save()
+            except OSError:
+                return fail(500, "internal", "could not save")
+            return {}
+    return fail(404, "not_found", "unknown method")
 
 
 @app.middleware("http")
@@ -390,7 +512,7 @@ async def nosniff(request, call_next):
     return response
 
 
-app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "public", html=True), name="site")
+app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="site")
 `,
     "fastapi/requirements.txt": "fastapi>=0.115\nuvicorn>=0.30\n",
   }, "cd fastapi && pip install -r requirements.txt && uvicorn main:app --host 127.0.0.1 --port 8080"],
@@ -789,11 +911,11 @@ function withStacks(files, chosen) {
   const data = files.find(([n]) => n === "db.json");
   files = files.filter(([n]) => n !== "db.json");
   if (!picked.length) return files;
-  const hasGate = picked.some((id) => id === "axum" || id === "go");
+  const hasGate = picked.some((id) => id === "axum" || id === "go" || id === "fastapi");
   const guide = ["# 書き出したサイト / Exported site", "", "`public/` が公開用のファイルです。下のどれかで、http://127.0.0.1:8080/ に配れます。外へ公開するときは、Web サーバーやリバースプロキシの後ろに置いてください。",
     "`public/` holds the site. Serve it at http://127.0.0.1:8080/ with any of these; put it behind a web server or reverse proxy to publish.", ""];
   for (const id of picked) guide.push("- " + STACKS[id][0] + ": `" + STACKS[id][2] + "`");
-  if (data) guide.push("", hasGate ? "登録フォームと一覧は、Rust・axum か Go のサーバーが `data/db.json` に保存します。受けるのは登録(Add)・一覧(List)・削除(Delete)だけです。公開するときは、前に Web サーバーを置き、書き込みを許す相手を絞ってください。 / With the Rust or Go server, the entry form and list store data in `data/db.json` and accept only Add, List and Delete. Put a web server in front and limit who may write." : "登録フォームと一覧を動かすには Rust・axum か Go を選んでください(いまの選択では動きません)。 / Choose Rust or Go to make the entry form and list work (they will not work with this choice).");
+  if (data) guide.push("", hasGate ? "登録フォームと一覧は、Rust・axum、Go、FastAPI のサーバーが `data/db.json` に保存します。受けるのは登録(Add)・一覧(List)・削除(Delete)だけです。公開するときは、前に Web サーバーを置き、書き込みを許す相手を絞ってください。 / With the Rust, Go or FastAPI server, the entry form and list store data in `data/db.json` and accept only Add, List and Delete. Put a web server in front and limit who may write." : "登録フォームと一覧を動かすには Rust・axum、Go、FastAPI のどれかを選んでください(PHP は未対応です)(いまの選択では動きません)。 / Choose Rust, Go or FastAPI (not PHP) to make the entry form and list work (they will not work with this choice).");
   return [...files.filter(([n]) => n !== "PUBLISH.txt").map(([n, d]) => ["public/" + n, d]),
     ...(data && hasGate ? [["data/db.json", data[1]]] : []),
     ...picked.flatMap((id) => Object.entries(STACKS[id][1])), ["README.md", guide.join("\n") + "\n"]];
