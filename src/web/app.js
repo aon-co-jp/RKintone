@@ -516,6 +516,27 @@ $("import").onchange = (event) => {
   });
 };
 
+// ── データベース(名前の表示・変更・バックアップ・中身を空に) ──
+async function loadDatabase() {
+  const info = await call("Database/Get", {});
+  $("dbname").value = info.name;
+  $("dbinfo").textContent = "アプリ " + info.apps + "・レコード " + info.records + "・表 " + info.sheets + "・サイト " + info.sites + "・テンプレート " + info.templates +
+    " / apps " + info.apps + ", records " + info.records + ", sheets " + info.sheets + ", sites " + info.sites + ", templates " + info.templates;
+  const subject = encodeURIComponent(info.name + " のバックアップ / backup"), body = encodeURIComponent("ダウンロードしたバックアップのファイルを添付してください。 / Attach the downloaded backup file.");
+  $("dbgmail").href = "https://mail.google.com/mail/?view=cm&fs=1&su=" + subject + "&body=" + body;
+  $("dboutlook").href = "https://outlook.live.com/mail/0/deeplink/compose?subject=" + subject + "&body=" + body;
+}
+$("dbrename").onclick = () => run(async () => { await call("Database/Rename", { name: $("dbname").value }); await loadDatabase(); $("message").textContent = "名前を変更しました / Renamed"; });
+$("dbbackup").onclick = () => run(() => exportPackage({}));
+$("dbclear").onclick = () => run(async () => {
+  const name = $("dbname").value;
+  const typed = prompt("すべてのアプリ・レコード・表・サイト・テンプレートを消します。元に戻せません。続けるには、データベースの名前を入力してください。\nThis deletes everything and cannot be undone. Type the database name to continue:\n" + name);
+  if (typed === null) return;
+  await call("Database/Clear", { confirm: typed });
+  await listApps(); await loadDatabase();
+  $("message").textContent = "中身を消しました / Cleared";
+});
+
 async function exportPackage(only) {
   const { package: data } = await call("Data/Export", only);
   const link = element("a");
@@ -540,7 +561,7 @@ $("importall").onchange = (event) => {
 async function start() {
   // 前の利用者の画面を残さない
   current = null; $("records").hidden = true; $("apps").replaceChildren(); $("who").textContent = "";
-  await session(); await listApps(); await listTemplates();
+  await session(); await listApps(); await listTemplates(); await loadDatabase();
 }
 $("token").onchange = () => run(start);
 run(start);

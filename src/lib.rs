@@ -4,6 +4,7 @@ pub mod access;
 pub mod apps;
 pub mod calc;
 pub mod csv;
+pub mod database;
 pub mod generate;
 pub mod kintone;
 pub mod kintone_views;
@@ -293,6 +294,18 @@ struct CreateSite {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RenameDatabase {
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClearDatabase {
+    confirm: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SaveSite {
     site: u64,
     revision: u64,
@@ -558,6 +571,18 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
             let Empty {} = parse(body)?;
             store.read(|d| Ok(json!({ "sites": d.sites.values().map(|s| json!({ "site": s.id, "name": s.name })).collect::<Vec<_>>() })))
         }
+        "rkintone.Database/Get" => {
+            let _: Empty = parse(body)?;
+            store.read(|d| Ok(d.database_info()))
+        }
+        "rkintone.Database/Rename" => {
+            let q: RenameDatabase = parse(body)?;
+            store.write(|d| d.rename_database(&q.name)).map(|()| json!({}))
+        }
+        "rkintone.Database/Clear" => {
+            let q: ClearDatabase = parse(body)?;
+            store.write(|d| d.clear_database(&q.confirm)).map(|()| json!({}))
+        }
         "rkintone.Sites/Get" => {
             let q: SiteId = parse(body)?;
             store.read(|d| d.site(q.site).map(|s| json!({ "site": s.id, "name": s.name, "revision": s.revision, "content": s.content })))
@@ -594,6 +619,19 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
     }
 }
 
+static BRAND: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+/// 表示の名前。同じプログラムを `raccess` の名前で起動すると RACCESS になる(名前だけが違う)
+pub fn set_brand(name: &'static str) {
+    let _ = BRAND.set(name);
+}
+pub fn brand() -> &'static str {
+    BRAND.get().copied().unwrap_or("RKintone")
+}
+/// 画面の HTML の「RKintone」を、いまの名前に置き換える
+fn branded(html: &str) -> String {
+    if brand() == "RKintone" { html.to_string() } else { html.replace("RKintone", brand()) }
+}
+
 fn respond(status: StatusCode, content_type: &'static str, body: String) -> Response {
     let headers = [
         (header::CONTENT_TYPE, content_type),
@@ -618,7 +656,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 18] = ["rkintone.Session/Me", "rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 19] = ["rkintone.Database/Get", "rkintone.Session/Me", "rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 pub(crate) fn same(given: &str, token: &str) -> bool {
@@ -694,15 +732,15 @@ async fn rpc(State(config): State<Arc<Config>>, Path((service, method)): Path<(S
 
 pub fn router(config: Config) -> Router {
     Router::new()
-        .route("/", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/index.html").into()) }))
+        .route("/", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", branded(include_str!("web/index.html"))) }))
         .route("/app.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/app.js").into()) }))
-        .route("/site", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/site.html").into()) }))
+        .route("/site", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", branded(include_str!("web/site.html"))) }))
         .route("/site.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/site.js").into()) }))
         .route("/sitecore.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sitecore.js").into()) }))
         .route("/site.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/site.css").into()) }))
         .route("/chart.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/chart.js").into()) }))
         .route("/permit.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/permit.js").into()) }))
-        .route("/sheet", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", include_str!("web/sheet.html").into()) }))
+        .route("/sheet", get(|| async { respond(StatusCode::OK, "text/html; charset=utf-8", branded(include_str!("web/sheet.html"))) }))
         .route("/sheet.css", get(|| async { respond(StatusCode::OK, "text/css; charset=utf-8", include_str!("web/sheet.css").into()) }))
         .route("/sheet.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/sheet.js").into()) }))
         .route("/io.js", get(|| async { respond(StatusCode::OK, "text/javascript; charset=utf-8", include_str!("web/io.js").into()) }))

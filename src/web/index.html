@@ -13,6 +13,18 @@
 <p id="message" role="status"></p>
 <p id="who"></p>
 
+<h2>データベース / Database</h2>
+<div id="database">
+  <p>名前 / Name: <input id="dbname" maxlength="80" aria-label="データベースの名前 / Database name"> <button type="button" id="dbrename" class="writer">名前を変更 / Rename</button></p>
+  <p id="dbinfo"></p>
+  <p class="writer">バックアップ / Backup: <button type="button" id="dbbackup">ダウンロード / Download</button>
+    <a id="dbgmail" target="_blank" rel="noopener noreferrer">Gmail で新規メール / Gmail</a> |
+    <a id="dboutlook" target="_blank" rel="noopener noreferrer">Outlook で新規メール / Outlook</a> |
+    <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">Google ドライブを開く / Google Drive</a><br>
+    <small>メールへの添付と Google ドライブへの保存は、ダウンロードしたファイルをご自分で添付・アップロードしてください(ご自分のアカウントでの操作になります)。 / Attach or upload the downloaded file yourself, using your own account.</small></p>
+  <p class="writer"><button type="button" id="dbclear">中身をすべて消す / Delete all contents</button></p>
+</div>
+
 <h2>アプリ / Apps</h2>
 <ul id="apps"></ul>
 <div class="admin writer">

@@ -2,6 +2,9 @@ use rkintone::{router, store::Store, Config};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // `raccess` の名前で起動すると、表示が RACCESS になる(中身は同じ)
+    let raccess = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().eq_ignore_ascii_case("raccess"))).unwrap_or(false);
+    rkintone::set_brand(if raccess { "RACCESS" } else { "RKintone" });
     // `rkintone hash-token`: 標準入力のトークンを、利用者の設定に書く SHA-256 にする
     if std::env::args().nth(1).as_deref() == Some("hash-token") {
         let mut line = String::new();
@@ -30,10 +33,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(data.into())?;
     // 初回だけ、自動見積もりのサンプルを登録する
     store.write(|d| d.seed()).map_err(|e| e.message)?;
+    // 初回だけ、データベースに既定の名前を自動で付ける(すでに名前があればそのまま)
+    let default_name = format!("{} データベース", rkintone::brand());
+    store.write(|d| { d.ensure_database_name(&default_name); Ok(()) }).map_err(|e| e.message)?;
     let app = router(Config { store, token, read_token, users });
     // 手元だけで待ち受ける。外へ出すときは、前に TLS を持つサーバーを置き、RKINTONE_TOKEN を設定する。
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    println!("RKintone: http://127.0.0.1:{port}/");
+    println!("{}: http://127.0.0.1:{port}/", rkintone::brand());
     axum::serve(listener, app).await?;
     Ok(())
 }
