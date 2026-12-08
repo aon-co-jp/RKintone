@@ -349,9 +349,9 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
 
 fn parse_up_to<T: DeserializeOwned>(body: &[u8], max_bytes: usize) -> Result<T, Error> {
     let text = std::str::from_utf8(body).map_err(|_| invalid("body is not UTF-8"))?;
-    let limits = rust_json::Limits { max_bytes, max_depth: 16, ..Default::default() };
+    let limits = rjson::Limits { max_bytes, max_depth: 16, ..Default::default() };
     // 重複キーを含む本文は拒否する
-    let value = rust_json::parse_secure(text, &limits).map_err(|e| invalid(e.to_string()))?;
+    let value = rjson::parse_secure(text, &limits).map_err(|e| invalid(e.to_string()))?;
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
 }
 
