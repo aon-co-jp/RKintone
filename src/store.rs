@@ -302,8 +302,8 @@ impl Store {
     pub fn with_backend(backend: Box<dyn Backend>) -> Result<Self, String> {
         let data = match backend.load()? {
             Some(text) => {
-                let limits = rust_json::Limits { max_bytes: MAX_DATA_BYTES, ..Default::default() };
-                rust_json::from_str_secure(&text, &limits).map_err(|e| format!("{}: {e}", backend.name()))?
+                let limits = rjson::Limits { max_bytes: MAX_DATA_BYTES, ..Default::default() };
+                rjson::from_str_secure(&text, &limits).map_err(|e| format!("{}: {e}", backend.name()))?
             }
             None => Data::default(),
         };
