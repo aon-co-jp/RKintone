@@ -47,6 +47,8 @@ pub enum S {
     /// 解析の途中だけの印 / parse-time markers only
     OnError(String),
     Label(String),
+    /// Exit For / Exit Do / break
+    Break,
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +68,28 @@ pub struct Program {
 const RET: &str = "ret_val";
 const ERR_N: &str = "rk_err_n";
 const ERR_D: &str = "rk_err_d";
+
+/// ループの外の Exit For・Exit Do・break を断る / refuse a break outside a loop.
+fn check_breaks(b: &[S], in_loop: bool) -> Result<(), String> {
+    for s in b {
+        match s {
+            S::Break if !in_loop => return Err("Exit For / Exit Do / break outside a loop".into()),
+            S::If(arms, e) => {
+                for (_, x) in arms {
+                    check_breaks(x, in_loop)?;
+                }
+                check_breaks(e, in_loop)?;
+            }
+            S::For { body, .. } | S::While(_, body) => check_breaks(body, true)?,
+            S::Try(a, h) => {
+                check_breaks(a, in_loop)?;
+                check_breaks(h, in_loop)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
 
 /// On Error GoTo L … L: … を Try にする(関数の一番外側に1組だけ)。
 fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
@@ -692,6 +716,7 @@ impl P {
         if self.eat_kw("Dim") || self.eat_kw("Const") {
             let is_const = matches!(&self.t[self.i - 1].0, T::Id(x) if x.eq_ignore_ascii_case("Const"));
             let mut first = None;
+            let mut strings: Vec<S> = Vec::new();
             loop {
                 let name = self.ident()?.to_ascii_lowercase();
                 if !is_const && self.eat_op("(") {
@@ -700,7 +725,7 @@ impl P {
                     let fill = self.vba_fill()?;
                     self.arrays.insert(name.clone(), lo);
                     let s = S::ArrDim(name, E::Num(hi + 1.0), fill);
-                    if first.is_some() {
+                    if first.is_some() || !strings.is_empty() {
                         return Err(err(line, "declare an array on its own Dim line"));
                     }
                     first = Some(s);
@@ -709,20 +734,34 @@ impl P {
                     }
                     continue;
                 }
+                let mut is_string = false;
                 if self.eat_kw("As") {
                     self.eat_kw("New");
-                    self.ident()?;
+                    is_string = self.ident()?.eq_ignore_ascii_case("String");
                 }
                 if is_const || self.is_op("=") {
                     self.want_op("=")?;
-                    first = Some(S::Assign(name, self.expr()?));
+                    strings.push(S::Assign(name, self.expr()?));
+                } else if is_string {
+                    // As String は空の文字で始まる / As String starts as ""
+                    strings.push(S::Assign(name, E::Str(String::new())));
                 }
                 if !self.eat_op(",") {
                     break;
                 }
             }
             self.end_stmt()?;
-            return Ok(first);
+            if let Some(a) = first {
+                if !strings.is_empty() {
+                    return Err(err(line, "declare an array on its own Dim line"));
+                }
+                return Ok(Some(a));
+            }
+            return Ok(match strings.len() {
+                0 => None,
+                1 => strings.pop(),
+                _ => Some(S::If(vec![(E::Bool(true), strings)], vec![])),
+            });
         }
         if self.eat_kw("ReDim") {
             if self.eat_kw("Preserve") {
@@ -788,8 +827,11 @@ impl P {
             return Ok(Some(S::While(cond, body)));
         }
         if self.eat_kw("Exit") {
-            self.ident()?;
+            let what = self.ident()?.to_ascii_lowercase();
             self.end_stmt()?;
+            if what == "for" || what == "do" {
+                return Ok(Some(S::Break));
+            }
             return Ok(Some(S::Return(self.current.as_ref().map(|_| E::Var(RET.into())))));
         }
         if self.eat_kw("MsgBox") {
@@ -979,6 +1021,7 @@ impl P {
                 body.insert(0, S::Assign(RET.into(), E::Num(0.0)));
                 body.push(S::Return(Some(E::Var(RET.into()))));
             }
+            check_breaks(&body, false).map_err(|m| err(fline, m))?;
             funcs.push(F { name, params, body, returns });
         }
         let entry = match entry {
@@ -1036,6 +1079,10 @@ impl P {
 
     fn js_stmt(&mut self) -> Result<Option<S>, String> {
         let line = self.line();
+        if self.eat_kw("break") {
+            self.end_stmt()?;
+            return Ok(Some(S::Break));
+        }
         if self.eat_kw("var") || self.eat_kw("let") || self.eat_kw("const") {
             let name = self.ident()?;
             if self.eat_op("=") {
@@ -1097,9 +1144,8 @@ impl P {
         if self.eat_kw("for") {
             // for (let i = a; i <= b; i++) だけを受け付ける
             self.want_op("(")?;
-            if !(self.eat_kw("let") || self.eat_kw("var")) {
-                return Err(err(line, "for must start with let or var"));
-            }
+            // let・var なしは、外で宣言した変数を使う形 / without let or var the loop uses an outer variable
+            let _ = self.eat_kw("let") || self.eat_kw("var");
             let var = self.ident()?.to_ascii_lowercase();
             self.want_op("=")?;
             let from = self.expr()?;
@@ -1215,6 +1261,7 @@ impl P {
         self.arrays.clear();
         let body = self.js_block()?;
         let returns = contains_value_return(&body);
+        check_breaks(&body, false).map_err(|m| err(self.line(), m))?;
         Ok(F { name, params, body, returns })
     }
 
@@ -1298,6 +1345,7 @@ impl P {
                     self.want_op(">")?;
                     self.arrays.clear();
                     let body = self.js_block()?;
+                    check_breaks(&body, false).map_err(|m| err(self.line(), m))?;
                     F { name: String::new(), params: vec![p], body, returns: false }
                 } else {
                     return Err(err(line, "expected a function"));
@@ -1492,7 +1540,8 @@ impl Em {
             },
             E::Bool(b) => match l {
                 Lang::Python => if *b { "True".into() } else { "False".into() },
-                _ => format!("vb({b})"),
+                Lang::Rust => format!("vb({b})"),
+                Lang::Mojo => if *b { "vb(True)".into() } else { "vb(False)".into() },
             },
             E::Var(v) => match l {
                 Lang::Rust => format!("{}.clone()", ident(v)),
@@ -1663,6 +1712,7 @@ impl Em {
                 }
             }
             S::OnError(_) | S::Label(_) => unreachable!("folded by fold_on_error"),
+            S::Break => self.line(d, if rust { "break;" } else { "break" }),
             S::Raise(n, m) => {
                 let t = if rust { format!("raise_(&{}, &{});", self.e(n), self.e(m)) } else { format!("raise_({}, {})", self.e(n), self.e(m)) };
                 self.line(d, &t);

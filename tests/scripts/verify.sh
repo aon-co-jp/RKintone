@@ -7,7 +7,7 @@ BIN=../../target/debug/rkintone
 MOJO=${RKINTONE_MOJO:-/home/norukia/fastapim-mojo/.venv/bin/mojo}
 OUT=$(mktemp -d)
 fail=0
-for case in order:expected.txt arr:expected_arr.txt onerror:expected_onerror.txt; do
+for case in order:expected.txt arr:expected_arr.txt loop:expected_loop.txt onerror:expected_onerror.txt; do
 IFS=: read -r base expected <<<"$case"
 srcs=vba:$base.bas:rec_vba.json
 # JS の見本がある場合だけ元の JS を node で動かす(On Error は VBA だけ)
@@ -22,19 +22,19 @@ for src in $srcs; do
     case $to in python) ext=py;; rust) ext=rs;; mojo) ext=mojo;; esac
     "$BIN" convert-script "$from" "$to" "$file" "$rec" > "$OUT/$from.$ext" || { echo "CONVERT FAIL $from $to"; fail=1; continue; }
     case $to in
-      python) python -I "$OUT/$from.$ext" > "$OUT/$from.$to.txt" 2>&1 ;;
-      rust) rustc --edition 2021 -o "$OUT/$from.exe" "$OUT/$from.$ext" 2>"$OUT/$from.rustc.txt" && "$OUT/$from.exe" > "$OUT/$from.$to.txt" 2>&1 ;;
+      python) python -I "$OUT/$from.$ext" > "$OUT/$base.$from.$to.txt" 2>&1 ;;
+      rust) rustc --edition 2021 -o "$OUT/$from.exe" "$OUT/$from.$ext" 2>"$OUT/$from.rustc.txt" && "$OUT/$from.exe" > "$OUT/$base.$from.$to.txt" 2>&1 ;;
       mojo)
         w=$(wslpath -a "$OUT" 2>/dev/null || true)
         win=$(cygpath -w "$OUT/$from.$ext" 2>/dev/null || echo "$OUT/$from.$ext")
         if command -v wsl >/dev/null; then
           lp=$(wsl -e wslpath -a "$win" | tr -d '\r')
-          wsl -e bash -c "'$MOJO' run '$lp' 2>/dev/null" > "$OUT/$from.$to.txt"
+          wsl -e bash -c "'$MOJO' run '$lp' 2>/dev/null" > "$OUT/$base.$from.$to.txt"
         else
-          "$MOJO" run "$OUT/$from.$ext" > "$OUT/$from.$to.txt" 2>/dev/null
+          "$MOJO" run "$OUT/$from.$ext" > "$OUT/$base.$from.$to.txt" 2>/dev/null
         fi ;;
     esac
-    if diff -q --strip-trailing-cr $expected "$OUT/$from.$to.txt" >/dev/null; then echo "OK   $base $from -> $to"; else echo "DIFF $base $from -> $to ($OUT/$from.$to.txt)"; fail=1; fi
+    if diff -q --strip-trailing-cr $expected "$OUT/$base.$from.$to.txt" >/dev/null; then echo "OK   $base $from -> $to"; else echo "DIFF $base $from -> $to ($OUT/$base.$from.$to.txt)"; fail=1; fi
   done
 done
 done
