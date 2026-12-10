@@ -1,0 +1,10 @@
+error 11: Division by zero
+before
+caught 9
+--- record
+label=Subscript out of range
+name=widget
+price=1200
+qty=9
+tax=-1
+total=300

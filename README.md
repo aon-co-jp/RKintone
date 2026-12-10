@@ -1153,3 +1153,17 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - Not supported (errors): `ReDim Preserve`, assigning or passing whole arrays, multiple dimensions, JS out-of-range reads (undefined in JS).
 - Measured: `verify.sh` now also runs the array sample (`arr.bas`, `arr.js`); the original JS under node and Python, Rust and Mojo converted from VBA and JS **match in all 12 cases**. All `cargo test` pass (13, 25, scripts_conv 5 with a new array test). The VBA original was not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Next: VBA On Error. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-10 VBA の On Error GoTo / VBA On Error GoTo
+
+**日本語**
+- 変換で `On Error GoTo ラベル` … `ラベル:` を受け付けるようにした(手続きの一番外側に1組)。ラベルまでを保護し、誤りが起きるとラベル以降を実行する。誤りなしでラベルに着けば、VBA と同じくラベル以降もそのまま実行する。`Err.Number`・`Err.Description`・`Err.Raise 番号, , 説明`・`Err.Clear` に対応。配列の範囲外は 9「Subscript out of range」。呼び出した関数の中の誤りも呼び出し元の処理へ届く。変換先は Python・Mojo が try/except、Rust が `catch_unwind`(保護の中では panic の表示を止め、外では `error: 番号|説明` を出す)。
+- 未対応(誤りにする): `On Error Resume Next`、`On Error GoTo 0`、`Resume`・`Resume Next`、入れ子や If・ループの中の `On Error`、1手続きに2つ以上。0 での割り算は誤りにならない(これまでどおり無限大・NaN。VBA は誤り 11)。
+- 実測: `verify.sh` に `onerror.bas`(関数の中の `Err.Raise` と、配列の範囲外の捕捉)を加え、Python・Rust・Mojo の結果が VBA の意味から作った期待値と一致した(全体で **15/15**)。`cargo test` 全件成功(13・25・scripts_conv 6、On Error の試験を追加)。保護の外の誤りで、Rust が `error: 9|Subscript out of range` を出して終了コード 101 になることを確認した。本物の Access では動かしていない。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。次は `On Error Resume Next`、`Exit For`/`Exit Do`(今は手続きを抜ける扱い)、JS の try/catch。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- Conversion now accepts `On Error GoTo label` … `label:` (one pair at the top level of a procedure). Code up to the label is protected; on an error the code from the label on runs. Reaching the label without an error also falls through into it, as in VBA. `Err.Number`, `Err.Description`, `Err.Raise number, , description` and `Err.Clear` are supported. An array index out of range is error 9 "Subscript out of range". Errors inside called functions reach the caller's handler. Python and Mojo use try/except; Rust uses `catch_unwind` (panic output is silenced while protected, and outside it prints `error: number|description`).
+- Not supported (errors): `On Error Resume Next`, `On Error GoTo 0`, `Resume` / `Resume Next`, `On Error` nested or inside If or loops, more than one per procedure. Division by zero does not raise (still infinity or NaN; VBA raises error 11).
+- Measured: `verify.sh` gained `onerror.bas` (an `Err.Raise` in a function and a caught out-of-range index); Python, Rust and Mojo match the expectation derived from VBA semantics (**15/15** overall). All `cargo test` pass (13, 25, scripts_conv 6 with a new On Error test). An unprotected error makes Rust print `error: 9|Subscript out of range` and exit 101. Not run in real Access.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Next: `On Error Resume Next`, `Exit For` / `Exit Do` (currently treated as leaving the procedure), JS try/catch. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.

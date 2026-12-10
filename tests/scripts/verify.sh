@@ -7,11 +7,16 @@ BIN=../../target/debug/rkintone
 MOJO=${RKINTONE_MOJO:-/home/norukia/fastapim-mojo/.venv/bin/mojo}
 OUT=$(mktemp -d)
 fail=0
-for case in order:expected.txt arr:expected_arr.txt; do
+for case in order:expected.txt arr:expected_arr.txt onerror:expected_onerror.txt; do
 IFS=: read -r base expected <<<"$case"
+srcs=vba:$base.bas:rec_vba.json
+# JS の見本がある場合だけ元の JS を node で動かす(On Error は VBA だけ)
+if [ -f $base.js ]; then
 node run_js.js $base.js "$(cat rec_js.json)" > "$OUT/js_original.txt"
 diff -q --strip-trailing-cr $expected "$OUT/js_original.txt" >/dev/null || { echo "DIFF original js $base"; fail=1; }
-for src in vba:$base.bas:rec_vba.json kintone-js:$base.js:rec_js.json; do
+srcs="$srcs kintone-js:$base.js:rec_js.json"
+fi
+for src in $srcs; do
   IFS=: read -r from file rec <<<"$src"
   for to in python rust mojo; do
     case $to in python) ext=py;; rust) ext=rs;; mojo) ext=mojo;; esac

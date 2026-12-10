@@ -102,3 +102,24 @@ fn arrays_convert_and_check_bounds() {
     let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
     assert!(out.stderr.contains("out of range"), "{}", out.stderr);
 }
+
+#[test]
+fn on_error_goto_is_converted_and_unsupported_forms_are_refused() {
+    let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"price":21}"#).unwrap();
+    for bad in [
+        "Sub A()\n  On Error Resume Next\nEnd Sub\n",
+        "Sub A()\n  On Error GoTo 0\nEnd Sub\n",
+        "Sub A()\n  On Error GoTo L\n  rs!x = 1\nEnd Sub\n",
+        "Sub A()\n  On Error GoTo L\nL:\n  Resume Next\nEnd Sub\n",
+        "Sub A()\n  If True Then\n    On Error GoTo L\n  End If\nL:\nEnd Sub\n",
+    ] {
+        assert!(convert("vba", bad, Lang::Python, None, &rec).is_err(), "{bad}");
+    }
+    let src = "Sub A()\n  On Error GoTo H\n  Err.Raise 13, , \"bad\"\n  rs!x = 1\n  Exit Sub\nH:\n  rs!n = Err.Number\n  rs!d = Err.Description\nEnd Sub\n";
+    let code = convert("vba", src, Lang::Python, None, &rec).unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nd=bad\nn=13\nprice=21\n", "{}", out.stderr);
+}
