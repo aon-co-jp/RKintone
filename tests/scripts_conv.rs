@@ -76,3 +76,14 @@ fn sandbox_denies_files_network_and_long_runs() {
     let ok = script_run::run(script_run::Lang::Python, "print(record['price'] * 2)\n", &serde_json::json!({"price": 21}), &lim(), false, false).unwrap();
     assert_eq!(ok.stdout.trim(), "42", "{ok:?}");
 }
+
+#[test]
+fn vba_with_block_reads_and_writes_the_record() {
+    let src = "Sub A()\n  With rs\n    .Edit\n    .total = .price * 2\n    !note = \"ok\"\n    .Update\n  End With\nEnd Sub\n";
+    let code = convert("vba", src, Lang::Python, None, &serde_json::from_str(r#"{"price":21}"#).unwrap()).unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nnote=ok\nprice=21\ntotal=42\n", "{}", out.stderr);
+}
