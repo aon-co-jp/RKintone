@@ -599,3 +599,12 @@ async function start() {
 }
 $("token").onchange = () => run(start);
 run(start);
+
+// スクリプトの変換(Scripts/Convert)。結果は文字として表示するだけで、実行しない。
+$("convrun").onclick = () => run(async () => {
+  const done = await call("Scripts/Convert", { from: $("convfrom").value, to: $("convto").value, source: $("convsource").value });
+  const out = $("convout");
+  out.textContent = done.code;
+  out.hidden = false;
+  say("変換しました / Converted");
+});

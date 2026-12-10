@@ -1028,3 +1028,17 @@
 - Conversion now accepts `With rs` / `With Me` … `End With`: `.code` and `!code` inside are record fields; `.Edit`, `.Update` and `.AddNew` are dropped. Nested With and With on anything else are errors.
 - Measured: all `cargo test` pass (13 library, 25 API, 4 scripts_conv including a new With test); `verify.sh` 6/6 match. Deployed to the VPS (source only).
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-10 20:00. Next: VBA arrays and On Error, JS arrays, a UI button. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-10 画面に「スクリプトの変換」 / "Script conversion" on the top page
+
+**日本語**
+- トップ画面の「インポートとエクスポート」の下に「スクリプトの変換」を追加した。元(ACCESS VBA / Kintone JavaScript)と先(Python / Rust / Mojo)を選び、貼り付けたコードを `rkintone.Scripts/Convert` で変換して文字として表示する(画面からは実行しない)。
+- 実測: 実ブラウザで VBA の `Sub A` を Python に変換し、`def u_a(rec):` を含む結果が出ること、コンソールに誤りが無いことを確認。`cargo test` 全件成功(13・25・4)。VPS へ反映(ソースのみ)。
+- 未確認: 実際のマウス・キーボードでの操作。画面からの `Scripts/Run` は無い。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-10 20:00。次は VBA の配列・On Error、JS の配列。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- Added "Script conversion" under Import and export on the top page: choose the source (ACCESS VBA / Kintone JavaScript) and target (Python / Rust / Mojo), paste code, and the result of `rkintone.Scripts/Convert` is shown as text (never run from the page).
+- Measured: in a real browser a VBA `Sub A` converted to Python containing `def u_a(rec):`, with no console errors. All `cargo test` pass (13, 25, 4). Deployed to the VPS (source only).
+- Unverified: a real mouse and keyboard. There is no `Scripts/Run` button.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-10 20:00. Next: VBA arrays and On Error, JS arrays. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
