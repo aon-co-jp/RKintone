@@ -1022,3 +1022,17 @@
 - Measured: in a real browser a VBA `Sub A` converted to Python containing `def u_a(rec):`, with no console errors. All `cargo test` pass (13, 25, 4). Deployed to the VPS (source only).
 - Unverified: a real mouse and keyboard. There is no `Scripts/Run` button.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-10 20:00. Next: VBA arrays and On Error, JS arrays. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-10 VBA と Kintone JS の配列 / Arrays in VBA and Kintone JS
+
+**日本語**
+- 変換で配列を受け付けるようにした。VBA: `Dim a(n)`・`Dim a(下 To 上) [As String]`(境界は定数、0〜100000)、`ReDim`、`a(i)` の読み書き、`UBound`・`LBound`。JS: `const a = [...]`、`a[i]` の読み書き、`a.push(x)`、`a.length`。変換先は Rust `Vec<V>`、Python の list、Mojo `List[V]`。範囲外の添字は黙って広げず、どの言語でも誤りで止まる。
+- 未対応(誤りにする): `ReDim Preserve`、配列の丸ごとの代入・受け渡し、多次元、JS の範囲外の読み(JS では undefined)。
+- 実測: `verify.sh` を配列の見本(`arr.bas`・`arr.js`)に広げ、node で動かした元の JS と、VBA・JS から変換した Python・Rust・Mojo の **12 通りすべてが一致**。`cargo test` 全件成功(13・25・scripts_conv 5、配列の試験を追加)。VBA の元のコードを本物の Access では動かしていない。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。次は VBA の On Error。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- Conversion now accepts arrays. VBA: `Dim a(n)`, `Dim a(lo To hi) [As String]` (constant bounds, 0 to 100000), `ReDim`, reading and writing `a(i)`, `UBound`, `LBound`. JS: `const a = [...]`, reading and writing `a[i]`, `a.push(x)`, `a.length`. Targets use Rust `Vec<V>`, Python lists and Mojo `List[V]`. An out-of-range index stops with an error in every target rather than growing the array.
+- Not supported (errors): `ReDim Preserve`, assigning or passing whole arrays, multiple dimensions, JS out-of-range reads (undefined in JS).
+- Measured: `verify.sh` now also runs the array sample (`arr.bas`, `arr.js`); the original JS under node and Python, Rust and Mojo converted from VBA and JS **match in all 12 cases**. All `cargo test` pass (13, 25, scripts_conv 5 with a new array test). The VBA original was not run in real Access.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Next: VBA On Error. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.

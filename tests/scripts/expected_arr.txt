@@ -1,0 +1,9 @@
+n=3
+sum=12009
+--- record
+label=xWIDGET
+name=widget
+price=1200
+qty=9
+tax=3
+total=12009

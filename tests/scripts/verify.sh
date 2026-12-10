@@ -7,9 +7,11 @@ BIN=../../target/debug/rkintone
 MOJO=${RKINTONE_MOJO:-/home/norukia/fastapim-mojo/.venv/bin/mojo}
 OUT=$(mktemp -d)
 fail=0
-node run_js.js order.js "$(cat rec_js.json)" > "$OUT/js_original.txt"
-diff -q --strip-trailing-cr expected.txt "$OUT/js_original.txt" >/dev/null || { echo "DIFF original js"; fail=1; }
-for src in vba:order.bas:rec_vba.json kintone-js:order.js:rec_js.json; do
+for case in order:expected.txt arr:expected_arr.txt; do
+IFS=: read -r base expected <<<"$case"
+node run_js.js $base.js "$(cat rec_js.json)" > "$OUT/js_original.txt"
+diff -q --strip-trailing-cr $expected "$OUT/js_original.txt" >/dev/null || { echo "DIFF original js $base"; fail=1; }
+for src in vba:$base.bas:rec_vba.json kintone-js:$base.js:rec_js.json; do
   IFS=: read -r from file rec <<<"$src"
   for to in python rust mojo; do
     case $to in python) ext=py;; rust) ext=rs;; mojo) ext=mojo;; esac
@@ -27,8 +29,9 @@ for src in vba:order.bas:rec_vba.json kintone-js:order.js:rec_js.json; do
           "$MOJO" run "$OUT/$from.$ext" > "$OUT/$from.$to.txt" 2>/dev/null
         fi ;;
     esac
-    if diff -q --strip-trailing-cr expected.txt "$OUT/$from.$to.txt" >/dev/null; then echo "OK   $from -> $to"; else echo "DIFF $from -> $to ($OUT/$from.$to.txt)"; fail=1; fi
+    if diff -q --strip-trailing-cr $expected "$OUT/$from.$to.txt" >/dev/null; then echo "OK   $base $from -> $to"; else echo "DIFF $base $from -> $to ($OUT/$from.$to.txt)"; fail=1; fi
   done
+done
 done
 [ $fail = 0 ] && rm -rf "$OUT"
 exit $fail
