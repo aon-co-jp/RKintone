@@ -41,7 +41,8 @@ pub enum S {
     ArrSet(String, E, E),
     Push(String, E),
     /// On Error GoTo の範囲と、誤りのあとに続く処理 / protected body and the code from the error label on
-    Try(Vec<S>, Vec<S>),
+    /// 3つ目が true なら誤りのときだけ後ろを実行(JS の catch)/ true: run the handler only on error (JS catch)
+    Try(Vec<S>, Vec<S>, bool),
     /// Err.Raise 番号, , 説明 / raise an error
     Raise(E, E),
     /// 解析の途中だけの印 / parse-time markers only
@@ -81,8 +82,9 @@ fn check_breaks(b: &[S], in_loop: bool) -> Result<(), String> {
                 check_breaks(e, in_loop)?;
             }
             S::For { body, .. } | S::While(_, body) => check_breaks(body, true)?,
-            S::Try(a, h) => {
-                check_breaks(a, in_loop)?;
+            S::Try(a, h, _) => {
+                // 保護の中から外のループを抜けるのは未対応 / leaving an outer loop from inside a try is not supported
+                check_breaks(a, false).map_err(|_| "break / Exit For inside try or On Error is not supported".to_string())?;
                 check_breaks(h, in_loop)?;
             }
             _ => {}
@@ -116,6 +118,26 @@ fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
             }
         }
     };
+    if label.is_empty() {
+        // On Error Resume Next: 以降の文を1つずつ保護する / protect each following statement
+        fn wrap(b: Vec<S>) -> Vec<S> {
+            b.into_iter()
+                .map(|s| match s {
+                    S::Return(_) | S::Break => s,
+                    S::If(arms, e) => S::If(arms.into_iter().map(|(c, b)| (c, wrap(b))).collect(), wrap(e)),
+                    S::For { var, from, to, step, body } => S::For { var, from, to, step, body: wrap(body) },
+                    S::While(c, b) => S::While(c, wrap(b)),
+                    s => S::Try(vec![s], vec![], true),
+                })
+                .collect()
+        }
+        let rest: Vec<S> = it.collect();
+        if nested(&rest) {
+            return Err("only one On Error per procedure, at the top level".into());
+        }
+        pre.extend(wrap(rest));
+        return Ok(pre);
+    }
     let mut prot = Vec::new();
     let mut found = false;
     for x in it.by_ref() {
@@ -134,7 +156,7 @@ fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
     if nested(&prot) || nested(&handler) {
         return Err("only one On Error GoTo per procedure, at the top level".into());
     }
-    pre.push(S::Try(prot, handler));
+    pre.push(S::Try(prot, handler, false));
     Ok(pre)
 }
 /// 組み込みの関数(変換後の名前)
@@ -267,6 +289,8 @@ struct P {
     arrays: BTreeMap<String, f64>,
     /// On Error GoTo の飛び先 / pending On Error label
     err_label: Option<String>,
+    /// JS の catch (e) の名前 / the JS catch variable
+    catch_var: Option<String>,
 }
 
 impl P {
@@ -552,6 +576,11 @@ impl P {
 
     // JS: record.code.value / record['code'].value / event.record.code.value / Number() / Math.x()
     fn js_name(&mut self, id: String, line: usize) -> Result<E, String> {
+        if self.catch_var.as_deref() == Some(id.as_str()) {
+            self.want_op(".")?;
+            let m = self.ident()?;
+            return if m == "message" { Ok(E::Var(ERR_D.into())) } else { Err(err(line, format!("only `{id}.message` is supported"))) };
+        }
         match id.as_str() {
             "true" => return Ok(E::Bool(true)),
             "false" => return Ok(E::Bool(false)),
@@ -673,10 +702,75 @@ impl P {
                 return Ok(Some(S::Label(x.to_ascii_lowercase())));
             }
         }
+        if self.is_kw("Select") && self.kw_at(1, "Case") {
+            // Select Case は一時変数と If の並びにする / lower Select Case to a temp variable and an If chain
+            self.i += 2;
+            let subject = self.expr()?;
+            self.end_stmt()?;
+            let tmp = format!("rk_sel{}", self.i);
+            let t = || Box::new(E::Var(tmp.clone()));
+            let mut arms = Vec::new();
+            let mut otherwise = Vec::new();
+            loop {
+                self.skip_nl();
+                if self.is_kw("End") && self.kw_at(1, "Select") {
+                    self.i += 2;
+                    self.end_stmt()?;
+                    break;
+                }
+                self.want_kw("Case")?;
+                if self.eat_kw("Else") {
+                    self.end_stmt()?;
+                    otherwise = self.vba_block(&["End Select"])?;
+                    continue;
+                }
+                let mut cond: Option<E> = None;
+                loop {
+                    // Is は省略できる(VBA が補う)/ Is may be omitted (VBA inserts it)
+                    let bare_cmp = ["<>", "<", "<=", ">", ">="].iter().any(|o| self.is_op(o));
+                    let c = if self.eat_kw("Is") || bare_cmp {
+                        let op = match self.next() {
+                            T::Op(o) if ["=", "<>", "<", "<=", ">", ">="].contains(&o.as_str()) => o,
+                            other => return Err(err(line, format!("expected a comparison after Case Is, found {other:?}"))),
+                        };
+                        let op: &'static str = match op.as_str() { "=" => "==", "<>" => "!=", "<" => "<", "<=" => "<=", ">" => ">", _ => ">=" };
+                        E::Bin(op, t(), Box::new(self.expr()?))
+                    } else {
+                        let a = self.expr()?;
+                        if self.eat_kw("To") {
+                            let b = self.expr()?;
+                            E::Bin("and", Box::new(E::Bin(">=", t(), Box::new(a))), Box::new(E::Bin("<=", t(), Box::new(b))))
+                        } else {
+                            E::Bin("==", t(), Box::new(a))
+                        }
+                    };
+                    cond = Some(match cond { None => c, Some(p) => E::Bin("or", Box::new(p), Box::new(c)) });
+                    if !self.eat_op(",") {
+                        break;
+                    }
+                }
+                self.end_stmt()?;
+                let body = self.vba_block(&["Case", "End Select"])?;
+                arms.push((cond.unwrap(), body));
+            }
+            let mut out = vec![S::Assign(tmp.clone(), subject)];
+            if arms.is_empty() {
+                out.extend(otherwise);
+            } else {
+                out.push(S::If(arms, otherwise));
+            }
+            return Ok(Some(S::If(vec![(E::Bool(true), out)], vec![])));
+        }
         if self.is_kw("On") && self.kw_at(1, "Error") {
             self.i += 2;
             if self.eat_kw("Resume") {
-                return Err(err(line, "On Error Resume Next is not supported (use On Error GoTo label)"));
+                self.want_kw("Next")?;
+                if self.err_label.is_some() {
+                    return Err(err(line, "only one On Error per procedure"));
+                }
+                self.err_label = Some(String::new());
+                self.end_stmt()?;
+                return Ok(Some(S::OnError(String::new())));
             }
             self.want_kw("GoTo")?;
             if matches!(self.peek(), T::Num(_)) {
@@ -1121,6 +1215,31 @@ impl P {
             self.end_stmt()?;
             return Ok(None);
         }
+        if self.eat_kw("try") {
+            let body = self.js_block()?;
+            self.skip_nl();
+            self.want_kw("catch")?;
+            let saved = self.catch_var.take();
+            if self.eat_op("(") {
+                self.catch_var = Some(self.ident()?);
+                self.want_op(")")?;
+            }
+            let handler = self.js_block()?;
+            self.catch_var = saved;
+            if self.is_kw("finally") {
+                return Err(err(line, "finally is not supported"));
+            }
+            return Ok(Some(S::Try(body, handler, true)));
+        }
+        if self.eat_kw("throw") {
+            self.want_kw("new")?;
+            self.ident()?;
+            self.want_op("(")?;
+            let m = if self.is_op(")") { E::Str(String::new()) } else { self.expr()? };
+            self.want_op(")")?;
+            self.end_stmt()?;
+            return Ok(Some(S::Raise(E::Num(5.0), m)));
+        }
         if self.eat_kw("if") {
             let mut arms = Vec::new();
             let mut otherwise = Vec::new();
@@ -1394,13 +1513,13 @@ fn const_num(e: &E) -> Option<f64> {
 
 /// ACCESS VBA を読む。`entry` は最初に動かす Sub(省略時は引数のない最初の Sub)。
 pub fn parse_vba(src: &str, entry: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new(), err_label: None };
+    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new(), err_label: None, catch_var: None };
     p.vba_program(entry)
 }
 
 /// Kintone の JavaScript カスタマイズを読む。`event` は動かすイベント名(省略時は最初の handler)。
 pub fn parse_js(src: &str, event: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new(), err_label: None };
+    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new(), err_label: None, catch_var: None };
     p.js_program(event)
 }
 
@@ -1440,7 +1559,7 @@ fn locals(f: &F) -> BTreeSet<String> {
                     walk(e, out);
                 }
                 S::While(_, b) => walk(b, out),
-                S::Try(a, b) => {
+                S::Try(a, b, _) => {
                     out.insert(ERR_N.into());
                     out.insert(ERR_D.into());
                     walk(a, out);
@@ -1471,7 +1590,7 @@ fn arrays_of(f: &F) -> BTreeSet<String> {
                     walk(e, out);
                 }
                 S::While(_, b) => walk(b, out),
-                S::Try(a, b) => {
+                S::Try(a, b, _) => {
                     walk(a, out);
                     walk(b, out);
                 }
@@ -1717,23 +1836,28 @@ impl Em {
                 let t = if rust { format!("raise_(&{}, &{});", self.e(n), self.e(m)) } else { format!("raise_({}, {})", self.e(n), self.e(m)) };
                 self.line(d, &t);
             }
-            S::Try(body, handler) => {
+            S::Try(body, handler, catch_only) => {
                 let (en, ed) = (ident(ERR_N), ident(ERR_D));
                 match self.lang {
                     Lang::Rust => {
                         self.line(d, "TRY.with(|t| t.set(t.get() + 1));");
                         self.line(d, "let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Option<V> {");
+                        let outer = self.in_try;
                         self.in_try = true;
                         self.block(body, d + 1, f);
-                        self.in_try = false;
+                        self.in_try = outer;
                         self.line(d + 1, "#[allow(unreachable_code)]");
                         self.line(d + 1, "None");
                         self.line(d, "}));");
                         self.line(d, "TRY.with(|t| t.set(t.get() - 1));");
                         self.line(d, "match r {");
-                        self.line(d + 1, if f.returns { "Ok(Some(v)) => return v," } else { "Ok(Some(_)) => return," });
+                        self.line(d + 1, if self.in_try { "Ok(Some(v)) => return Some(v)," } else if f.returns { "Ok(Some(v)) => return v," } else { "Ok(Some(_)) => return," });
                         self.line(d + 1, "Ok(None) => {}");
-                        self.line(d + 1, &format!("Err(p) => {{ let m = err_msg(p); {en} = err_num(&m); {ed} = err_desc(&m); }}"));
+                        self.line(d + 1, &format!("Err(p) => {{ let m = err_msg(p); {en} = err_num(&m); {ed} = err_desc(&m);"));
+                        if *catch_only {
+                            self.block(handler, d + 2, f);
+                        }
+                        self.line(d + 1, "}");
                         self.line(d, "}");
                     }
                     _ => {
@@ -1744,10 +1868,17 @@ impl Em {
                         let m = if py { "str(rk_e)" } else { "String(rk_e)" };
                         self.line(d + 1, &format!("{en} = err_num({m})"));
                         self.line(d + 1, &format!("{ed} = err_desc({m})"));
+                        if *catch_only {
+                            for x in handler {
+                                self.stmt(x, d + 1, f);
+                            }
+                        }
                     }
                 }
-                for x in handler {
-                    self.stmt(x, d, f);
+                if !*catch_only {
+                    for x in handler {
+                        self.stmt(x, d, f);
+                    }
                 }
             }
             S::ArrDim(a, n, fill) => {

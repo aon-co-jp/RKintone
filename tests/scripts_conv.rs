@@ -107,7 +107,6 @@ fn arrays_convert_and_check_bounds() {
 fn on_error_goto_is_converted_and_unsupported_forms_are_refused() {
     let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"price":21}"#).unwrap();
     for bad in [
-        "Sub A()\n  On Error Resume Next\nEnd Sub\n",
         "Sub A()\n  On Error GoTo 0\nEnd Sub\n",
         "Sub A()\n  On Error GoTo L\n  rs!x = 1\nEnd Sub\n",
         "Sub A()\n  On Error GoTo L\nL:\n  Resume Next\nEnd Sub\n",
@@ -136,4 +135,21 @@ fn exit_for_and_break_leave_only_the_loop() {
     }
     let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
     assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nprice=21\ns=12/3\n", "{}", out.stderr);
+}
+
+#[test]
+fn select_case_try_catch_and_resume_next() {
+    let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"price":21}"#).unwrap();
+    let js = |body: &str| format!("kintone.events.on('x', function (event) {{\n{body}\n  return event;\n}});\n");
+    assert!(convert("kintone-js", &js("try {\n} catch (e) {\n} finally {\n}"), Lang::Python, None, &rec).is_err());
+    assert!(convert("kintone-js", &js("try {\n} catch (e) {\n  let x = e.stack;\n}"), Lang::Python, None, &rec).is_err());
+    assert!(convert("kintone-js", &js("let i = 0;\nwhile (true) {\n  try {\n    break;\n  } catch (e) {\n  }\n}"), Lang::Python, None, &rec).is_err());
+    assert!(convert("vba", "Sub A()\n  On Error Resume Next\n  On Error GoTo L\nL:\nEnd Sub\n", Lang::Python, None, &rec).is_err());
+    let src = "Sub A()\n  Dim k As String\n  Select Case rs!price\n    Case < 10\n      k = \"low\"\n    Case 20, 21\n      k = \"hit\"\n    Case Else\n      k = \"else\"\n  End Select\n  On Error Resume Next\n  Err.Raise 7\n  rs!k = k & Err.Number\nEnd Sub\n";
+    let code = convert("vba", src, Lang::Python, None, &rec).unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nk=hit7\nprice=21\n", "{}", out.stderr);
 }
