@@ -40,6 +40,13 @@ pub enum S {
     ArrLit(String, Vec<E>),
     ArrSet(String, E, E),
     Push(String, E),
+    /// On Error GoTo の範囲と、誤りのあとに続く処理 / protected body and the code from the error label on
+    Try(Vec<S>, Vec<S>),
+    /// Err.Raise 番号, , 説明 / raise an error
+    Raise(E, E),
+    /// 解析の途中だけの印 / parse-time markers only
+    OnError(String),
+    Label(String),
 }
 
 #[derive(Clone, Debug)]
@@ -57,6 +64,55 @@ pub struct Program {
 }
 
 const RET: &str = "ret_val";
+const ERR_N: &str = "rk_err_n";
+const ERR_D: &str = "rk_err_d";
+
+/// On Error GoTo L … L: … を Try にする(関数の一番外側に1組だけ)。
+fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
+    fn nested(b: &[S]) -> bool {
+        b.iter().any(|s| match s {
+            S::OnError(_) | S::Label(_) => true,
+            S::If(arms, e) => arms.iter().any(|(_, b)| nested(b)) || nested(e),
+            S::For { body, .. } | S::While(_, body) => nested(body),
+            _ => false,
+        })
+    }
+    let mut pre = Vec::new();
+    let mut it = body.into_iter();
+    let label = loop {
+        match it.next() {
+            None => return Ok(pre),
+            Some(S::OnError(l)) => break l,
+            Some(S::Label(l)) => return Err(format!("label `{l}` comes before its On Error GoTo")),
+            Some(x) => {
+                if nested(std::slice::from_ref(&x)) {
+                    return Err("On Error GoTo and its label must be at the top level of the procedure".into());
+                }
+                pre.push(x)
+            }
+        }
+    };
+    let mut prot = Vec::new();
+    let mut found = false;
+    for x in it.by_ref() {
+        match x {
+            S::Label(l) if l == label => {
+                found = true;
+                break;
+            }
+            x => prot.push(x),
+        }
+    }
+    if !found {
+        return Err(format!("label `{label}:` for On Error GoTo is missing"));
+    }
+    let handler: Vec<S> = it.collect();
+    if nested(&prot) || nested(&handler) {
+        return Err("only one On Error GoTo per procedure, at the top level".into());
+    }
+    pre.push(S::Try(prot, handler));
+    Ok(pre)
+}
 /// 組み込みの関数(変換後の名前)
 const BUILTINS: [&str; 10] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt"];
 
@@ -185,6 +241,8 @@ struct P {
     in_with: bool,
     /// いまの関数の配列の名前 → VBA の下限 / arrays in the current function -> VBA lower bound
     arrays: BTreeMap<String, f64>,
+    /// On Error GoTo の飛び先 / pending On Error label
+    err_label: Option<String>,
 }
 
 impl P {
@@ -405,6 +463,14 @@ impl P {
             "false" => return Ok(E::Bool(false)),
             _ => {}
         }
+        if lower == "err" && self.eat_op(".") {
+            let m = self.ident()?.to_ascii_lowercase();
+            return match m.as_str() {
+                "number" => Ok(E::Var(ERR_N.into())),
+                "description" => Ok(E::Var(ERR_D.into())),
+                _ => Err(err(line, format!("Err.{m} is not supported"))),
+            };
+        }
         if self.eat_op("!") {
             return Ok(E::Field(self.ident()?));
         }
@@ -575,6 +641,54 @@ impl P {
 
     fn vba_stmt(&mut self) -> Result<Option<S>, String> {
         let line = self.line();
+        // 誤りの飛び先の行 / the error label line
+        if let (T::Id(x), Some((T::Op(o), _))) = (self.peek().clone(), self.t.get(self.i + 1)) {
+            if o == ":" && self.err_label.as_deref() == Some(x.to_ascii_lowercase().as_str()) {
+                self.i += 2;
+                self.skip_nl();
+                return Ok(Some(S::Label(x.to_ascii_lowercase())));
+            }
+        }
+        if self.is_kw("On") && self.kw_at(1, "Error") {
+            self.i += 2;
+            if self.eat_kw("Resume") {
+                return Err(err(line, "On Error Resume Next is not supported (use On Error GoTo label)"));
+            }
+            self.want_kw("GoTo")?;
+            if matches!(self.peek(), T::Num(_)) {
+                return Err(err(line, "On Error GoTo 0 is not supported"));
+            }
+            let l = self.ident()?.to_ascii_lowercase();
+            if self.err_label.is_some() {
+                return Err(err(line, "only one On Error GoTo per procedure"));
+            }
+            self.err_label = Some(l.clone());
+            self.end_stmt()?;
+            return Ok(Some(S::OnError(l)));
+        }
+        if self.eat_kw("Resume") {
+            return Err(err(line, "Resume is not supported (the handler runs to the end of the procedure)"));
+        }
+        if self.is_kw("Err") && matches!(self.t.get(self.i + 1), Some((T::Op(o), _)) if o == ".") {
+            self.i += 2;
+            if self.eat_kw("Clear") {
+                self.end_stmt()?;
+                return Ok(Some(S::If(vec![(E::Bool(true), vec![S::Assign(ERR_N.into(), E::Num(0.0)), S::Assign(ERR_D.into(), E::Str(String::new()))])], vec![])));
+            }
+            self.want_kw("Raise")?;
+            let n = self.expr()?;
+            let mut d = E::Str(String::new());
+            if self.eat_op(",") {
+                if !self.is_op(",") {
+                    self.expr()?;
+                }
+                if self.eat_op(",") {
+                    d = self.expr()?;
+                }
+            }
+            self.end_stmt()?;
+            return Ok(Some(S::Raise(n, d)));
+        }
         if self.eat_kw("Dim") || self.eat_kw("Const") {
             let is_const = matches!(&self.t[self.i - 1].0, T::Id(x) if x.eq_ignore_ascii_case("Const"));
             let mut first = None;
@@ -855,7 +969,10 @@ impl P {
             self.end_stmt()?;
             self.current = returns.then(|| name.to_ascii_lowercase());
             self.arrays.clear();
-            let mut body = self.vba_block(&["End Sub", "End Function"])?;
+            self.err_label = None;
+            let body = self.vba_block(&["End Sub", "End Function"])?;
+            let fline = self.line();
+            let mut body = fold_on_error(body).map_err(|m| err(fline, m))?;
             self.i += 2;
             self.current = None;
             if returns {
@@ -1229,13 +1346,13 @@ fn const_num(e: &E) -> Option<f64> {
 
 /// ACCESS VBA を読む。`entry` は最初に動かす Sub(省略時は引数のない最初の Sub)。
 pub fn parse_vba(src: &str, entry: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new() };
+    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new(), err_label: None };
     p.vba_program(entry)
 }
 
 /// Kintone の JavaScript カスタマイズを読む。`event` は動かすイベント名(省略時は最初の handler)。
 pub fn parse_js(src: &str, event: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new() };
+    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new(), err_label: None };
     p.js_program(event)
 }
 
@@ -1275,6 +1392,12 @@ fn locals(f: &F) -> BTreeSet<String> {
                     walk(e, out);
                 }
                 S::While(_, b) => walk(b, out),
+                S::Try(a, b) => {
+                    out.insert(ERR_N.into());
+                    out.insert(ERR_D.into());
+                    walk(a, out);
+                    walk(b, out);
+                }
                 _ => {}
             }
         }
@@ -1300,6 +1423,10 @@ fn arrays_of(f: &F) -> BTreeSet<String> {
                     walk(e, out);
                 }
                 S::While(_, b) => walk(b, out),
+                S::Try(a, b) => {
+                    walk(a, out);
+                    walk(b, out);
+                }
                 _ => {}
             }
         }
@@ -1344,6 +1471,7 @@ fn num_lit(n: f64) -> String {
 }
 
 struct Em {
+    in_try: bool,
     lang: Lang,
     out: String,
     funcs: BTreeMap<String, bool>,
@@ -1479,6 +1607,13 @@ impl Em {
                 let t = if rust { format!("{c};") } else if self.funcs.get(n).copied().unwrap_or(false) { format!("_ = {c}") } else { c };
                 self.line(d, &t);
             }
+            S::Return(v) if rust && self.in_try => {
+                let t = match (v, f.returns) {
+                    (Some(e), true) => format!("return Some({});", self.e(e)),
+                    _ => "return Some(vn(0.0));".to_string(),
+                };
+                self.line(d, &t);
+            }
             S::Return(v) => {
                 let t = match (v, f.returns) {
                     (Some(e), true) => format!("return {}{}", self.e(e), if rust { ";" } else { "" }),
@@ -1525,6 +1660,44 @@ impl Em {
                     self.line(d, &format!("while truth({cmp}({v}, end_{v})):"));
                     self.block(body, d + 1, f);
                     self.line(d + 1, &format!("{v} = add({v}, {vn_})"));
+                }
+            }
+            S::OnError(_) | S::Label(_) => unreachable!("folded by fold_on_error"),
+            S::Raise(n, m) => {
+                let t = if rust { format!("raise_(&{}, &{});", self.e(n), self.e(m)) } else { format!("raise_({}, {})", self.e(n), self.e(m)) };
+                self.line(d, &t);
+            }
+            S::Try(body, handler) => {
+                let (en, ed) = (ident(ERR_N), ident(ERR_D));
+                match self.lang {
+                    Lang::Rust => {
+                        self.line(d, "TRY.with(|t| t.set(t.get() + 1));");
+                        self.line(d, "let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Option<V> {");
+                        self.in_try = true;
+                        self.block(body, d + 1, f);
+                        self.in_try = false;
+                        self.line(d + 1, "#[allow(unreachable_code)]");
+                        self.line(d + 1, "None");
+                        self.line(d, "}));");
+                        self.line(d, "TRY.with(|t| t.set(t.get() - 1));");
+                        self.line(d, "match r {");
+                        self.line(d + 1, if f.returns { "Ok(Some(v)) => return v," } else { "Ok(Some(_)) => return," });
+                        self.line(d + 1, "Ok(None) => {}");
+                        self.line(d + 1, &format!("Err(p) => {{ let m = err_msg(p); {en} = err_num(&m); {ed} = err_desc(&m); }}"));
+                        self.line(d, "}");
+                    }
+                    _ => {
+                        self.line(d, "try:");
+                        self.block(body, d + 1, f);
+                        let py = self.lang == Lang::Python;
+                        self.line(d, if py { "except Exception as rk_e:" } else { "except rk_e:" });
+                        let m = if py { "str(rk_e)" } else { "String(rk_e)" };
+                        self.line(d + 1, &format!("{en} = err_num({m})"));
+                        self.line(d + 1, &format!("{ed} = err_desc({m})"));
+                    }
+                }
+                for x in handler {
+                    self.stmt(x, d, f);
                 }
             }
             S::ArrDim(a, n, fill) => {
@@ -1582,6 +1755,9 @@ impl Em {
                 for a in &arrs {
                     self.line(1, &format!("let mut {}: Vec<V> = Vec::new();", ident(a)));
                 }
+                if ls.contains(ERR_D) {
+                    self.line(1, &format!("{} = vs(\"\");", ident(ERR_D)));
+                }
                 self.block(&f.body, 1, f);
                 if f.returns {
                     self.line(1, "#[allow(unreachable_code)]");
@@ -1599,6 +1775,9 @@ impl Em {
                 for a in &arrs {
                     self.line(1, &format!("{} = []", ident(a)));
                 }
+                if ls.contains(ERR_D) {
+                    self.line(1, &format!("{} = \"\"", ident(ERR_D)));
+                }
                 self.block(&f.body, 1, f);
                 if f.returns && !matches!(f.body.last(), Some(S::Return(_))) {
                     self.line(1, "return 0.0");
@@ -1614,6 +1793,9 @@ impl Em {
                 }
                 for a in &arrs {
                     self.line(1, &format!("var {} = List[V]()", ident(a)));
+                }
+                if ls.contains(ERR_D) {
+                    self.line(1, &format!("{} = vs(String(\"\"))", ident(ERR_D)));
                 }
                 self.block(&f.body, 1, f);
                 if f.returns && !matches!(f.body.last(), Some(S::Return(_))) {
@@ -1635,7 +1817,7 @@ fn record_init(lang: Lang, record: &serde_json::Map<String, serde_json::Value>) 
             serde_json::Value::Bool(b) => E::Bool(*b),
             _ => return Err(format!("record value for `{k}` must be a number, string or boolean")),
         };
-        let em = Em { lang, out: String::new(), funcs: BTreeMap::new() };
+        let em = Em { in_try: false, lang, out: String::new(), funcs: BTreeMap::new() };
         out.push(match lang {
             Lang::Rust => format!("rset(&mut rec, {}, {});", quote(k), em.e(&e)),
             _ => format!("rset(rec, {}, {})", quote(k), em.e(&e)),
@@ -1646,7 +1828,7 @@ fn record_init(lang: Lang, record: &serde_json::Map<String, serde_json::Value>) 
 
 /// 変換する。出力は単独で動くプログラムで、print の行のあとに `--- record` と `code=value` を名前順に出す。
 pub fn emit(p: &Program, lang: Lang, record: &serde_json::Map<String, serde_json::Value>) -> Result<String, String> {
-    let mut em = Em { lang, out: String::new(), funcs: p.funcs.iter().map(|f| (f.name.clone(), f.returns)).collect() };
+    let mut em = Em { in_try: false, lang, out: String::new(), funcs: p.funcs.iter().map(|f| (f.name.clone(), f.returns)).collect() };
     em.out.push_str(match lang {
         Lang::Rust => RUST_RT,
         Lang::Python => PY_RT,
@@ -1661,6 +1843,7 @@ pub fn emit(p: &Program, lang: Lang, record: &serde_json::Map<String, serde_json
     match lang {
         Lang::Rust => {
             em.line(0, "fn main() {");
+            em.line(1, "install_hook();");
             em.line(1, "let mut rec: Rec = Rec::new();");
             for i in &init {
                 em.line(1, i);
@@ -1745,10 +1928,16 @@ fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
 #[allow(dead_code)] fn b_sqrt(a: &V) -> V { V::N(num(a).sqrt()) }
 fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
 fn rset(rec: &mut Rec, k: &str, v: V) { rec.insert(k.to_string(), v); }
-#[allow(dead_code)] fn idx(a: &[V], k: &V) -> usize { let n = num(k); if !(n >= 0.0) || n.fract() != 0.0 || n >= a.len() as f64 { panic!("index {} out of range (0..{})", b_str_s(k), a.len()); } n as usize }
+#[allow(dead_code)] fn idx(a: &[V], k: &V) -> usize { let n = num(k); if !(n >= 0.0) || n.fract() != 0.0 || n >= a.len() as f64 { panic!("9|Subscript out of range"); } n as usize }
 #[allow(dead_code)] fn arr_new(n: &V, fill: &V) -> Vec<V> { vec![fill.clone(); num(n) as usize] }
 #[allow(dead_code)] fn aget(a: &[V], k: &V) -> V { a[idx(a, k)].clone() }
 #[allow(dead_code)] fn aset(a: &mut Vec<V>, k: &V, v: V) { let i = idx(a, k); a[i] = v; }
+thread_local!(static TRY: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+#[allow(dead_code)] fn raise_(n: &V, d: &V) -> ! { std::panic::panic_any(format!("{}|{}", fmt(num(n)), b_str_s(d))) }
+#[allow(dead_code)] fn err_msg(p: Box<dyn std::any::Any + Send>) -> String { p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default() }
+#[allow(dead_code)] fn err_num(m: &str) -> V { V::N(m.split_once('|').and_then(|(n, _)| n.parse().ok()).unwrap_or(5.0)) }
+#[allow(dead_code)] fn err_desc(m: &str) -> V { V::S(m.split_once('|').map(|(_, d)| d.to_string()).unwrap_or_else(|| m.to_string())) }
+fn install_hook() { std::panic::set_hook(Box::new(|i| { if TRY.with(|t| t.get()) == 0 { let m = i.payload().downcast_ref::<String>().cloned().or_else(|| i.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(); eprintln!("error: {m}"); } })); }
 fn dump(rec: &Rec) { println!("--- record"); for (k, v) in rec { println!("{}={}", k, b_str_s(v)); } }
 "#;
 
@@ -1851,11 +2040,27 @@ def rset(rec, k, v): rec[k] = v
 def idx(a, k):
     n = num(k)
     if not (n >= 0) or n != int(n) or n >= len(a):
-        raise IndexError("index " + b_str_s(k) + " out of range (0.." + str(len(a)) + ")")
+        raise IndexError("9|Subscript out of range")
     return int(n)
 
 
 def arr_new(n, fill): return [fill] * int(num(n))
+
+
+def raise_(n, d): raise RuntimeError(fmt(num(n)) + "|" + b_str_s(d))
+
+
+def err_num(m):
+    head, sep, _ = m.partition("|")
+    try:
+        return float(head) if sep else 5.0
+    except ValueError:
+        return 5.0
+
+
+def err_desc(m):
+    _, sep, tail = m.partition("|")
+    return tail if sep else m
 def aget(a, k): return a[idx(a, k)]
 def aset(a, k, v): a[idx(a, k)] = v
 
@@ -2060,7 +2265,7 @@ def rset(mut rec: Dict[String, V], k: String, v: V):
 def idx(a: List[V], k: V) raises -> Int:
     var n = num(k)
     if not (n >= 0.0) or n != Float64(Int(n)) or n >= Float64(len(a)):
-        raise Error("index " + b_str_s(k) + " out of range (0.." + String(len(a)) + ")")
+        raise Error("9|Subscript out of range")
     return Int(n)
 
 
@@ -2069,6 +2274,31 @@ def arr_new(n: V, fill: V) -> List[V]:
     for _ in range(Int(num(n))):
         out.append(fill)
     return out^
+
+
+def raise_(n: V, d: V) raises:
+    raise Error(fmt(num(n)) + "|" + b_str_s(d))
+
+
+def err_num(m: String) -> V:
+    var parts = m.split("|")
+    if len(parts) < 2:
+        return vn(5.0)
+    try:
+        return vn(atof(String(parts[0])))
+    except:
+        return vn(5.0)
+
+
+def err_desc(m: String) -> V:
+    var k = m.find("|")
+    if k < 0:
+        return vs(m)
+    var parts = m.split("|")
+    var out = String(parts[1])
+    for j in range(2, len(parts)):
+        out += "|" + String(parts[j])
+    return vs(out)
 
 
 def aget(a: List[V], k: V) raises -> V:
