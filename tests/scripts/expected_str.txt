@@ -1,0 +1,16 @@
+wid
+abc
+日本
+語abc
+p=9
+q=0
+widget_日本語abc
+widget-日本語abc
+starts with w
+--- record
+label=WIDgET
+name=widget
+price=1200
+qty=9
+tax=6
+total=11

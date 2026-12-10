@@ -160,7 +160,9 @@ fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
     Ok(pre)
 }
 /// 組み込みの関数(変換後の名前)
-const BUILTINS: [&str; 10] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt"];
+const BUILTINS: [&str; 19] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0"];
+/// JS の slice・substring で終わりを省いたとき / end of slice or substring when omitted
+const TO_END: f64 = 1e15;
 
 fn err(line: usize, msg: impl std::fmt::Display) -> String {
     format!("line {line}: {msg}")
@@ -460,6 +462,27 @@ impl P {
                 self.i += 1;
                 let name = self.ident()?;
                 let call = self.eat_op("(");
+                if call && !self.is_op(")") {
+                    // 引数つきの文字の関数 / string methods with arguments
+                    let mut a = self.args()?;
+                    let n = a.len();
+                    let one = |f: &str, mut v: Vec<E>| E::Call(f.into(), { v.insert(0, e.clone()); v });
+                    e = match (name.as_str(), n) {
+                        ("slice", 1) | ("substring", 1) => one(&name, vec![a.remove(0), E::Num(TO_END)]),
+                        ("slice", 2) | ("substring", 2) => one(&name, a),
+                        ("indexOf", 1) => one("index0", a),
+                        ("includes", 1) => E::Bin(">=", Box::new(one("index0", a)), Box::new(E::Num(0.0))),
+                        ("startsWith", 1) => E::Bin("==", Box::new(one("index0", a)), Box::new(E::Num(0.0))),
+                        ("charAt", 1) => {
+                            let i = a.remove(0);
+                            one("substring", vec![i.clone(), E::Bin("+", Box::new(i), Box::new(E::Num(1.0)))])
+                        }
+                        ("replace", 2) => one("replace1", a),
+                        ("replaceAll", 2) => one("replace_all", a),
+                        _ => return Err(err(self.line(), format!("unsupported `.{name}` with {n} arguments"))),
+                    };
+                    continue;
+                }
                 if call {
                     self.want_op(")")?;
                 }
@@ -556,6 +579,23 @@ impl P {
             if let Some(b) = builtin {
                 return Ok(E::Call(b.into(), args));
             }
+            let n = args.len();
+            let strf = match (lower.as_str(), n) {
+                ("left" | "left$", 2) => Some(E::Call("left".into(), args.clone())),
+                ("right" | "right$", 2) => Some(E::Call("right".into(), args.clone())),
+                ("mid" | "mid$", 2) => Some(E::Call("mid1".into(), vec![args[0].clone(), args[1].clone(), E::Num(-1.0)])),
+                ("mid" | "mid$", 3) => Some(E::Call("mid1".into(), args.clone())),
+                ("instr", 2) => Some(E::Call("instr1".into(), vec![E::Num(1.0), args[0].clone(), args[1].clone()])),
+                ("instr", 3) => Some(E::Call("instr1".into(), args.clone())),
+                ("replace", 3) => Some(E::Call("replace_all".into(), args.clone())),
+                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace", _) => {
+                    return Err(err(line, format!("{id} with {n} arguments is not supported")));
+                }
+                _ => None,
+            };
+            if let Some(e) = strf {
+                return Ok(e);
+            }
             if let Some(f) = self.funcs.get(&lower) {
                 return Ok(E::Call(f.clone(), args));
             }
@@ -634,9 +674,7 @@ impl P {
             }
             return Err(err(line, format!("unknown function `{id}`")));
         }
-        if self.is_op(".") {
-            return Err(err(line, format!("unsupported member access on `{id}`")));
-        }
+        // 変数のあとの .length・.slice(…) などは呼び出し側で読む / members after a variable are read by the caller
         Ok(E::Var(id.to_ascii_lowercase()))
     }
 
@@ -1214,6 +1252,77 @@ impl P {
             }
             self.end_stmt()?;
             return Ok(None);
+        }
+        if self.eat_kw("switch") {
+            // switch は一時変数と if の並びにする。各 case は break か return で終える。
+            // lower switch to a temp variable and an if chain; each case must end with break or return.
+            self.want_op("(")?;
+            let subject = self.expr()?;
+            self.want_op(")")?;
+            self.skip_nl();
+            self.want_op("{")?;
+            let tmp = format!("rk_sw{}", self.i);
+            let mut arms: Vec<(E, Vec<S>)> = Vec::new();
+            let mut otherwise: Option<Vec<S>> = None;
+            loop {
+                self.skip_nl();
+                if self.eat_op("}") {
+                    break;
+                }
+                let mut cond: Option<E> = None;
+                let mut is_default = false;
+                loop {
+                    self.skip_nl();
+                    if self.eat_kw("case") {
+                        let v = self.expr()?;
+                        self.want_op(":")?;
+                        let c = E::Bin("==", Box::new(E::Var(tmp.clone())), Box::new(v));
+                        cond = Some(match cond { None => c, Some(p) => E::Bin("or", Box::new(p), Box::new(c)) });
+                    } else if self.eat_kw("default") {
+                        self.want_op(":")?;
+                        is_default = true;
+                    } else {
+                        break;
+                    }
+                }
+                if cond.is_none() && !is_default {
+                    return Err(err(self.line(), "expected case or default"));
+                }
+                let mut body = Vec::new();
+                loop {
+                    self.skip_nl();
+                    if self.is_kw("case") || self.is_kw("default") || self.is_op("}") {
+                        break;
+                    }
+                    if let Some(x) = self.js_stmt()? {
+                        body.push(x);
+                    }
+                }
+                let ends = matches!(body.last(), Some(S::Break) | Some(S::Return(_)));
+                if matches!(body.last(), Some(S::Break)) {
+                    body.pop();
+                }
+                if !ends && !self.is_op("}") {
+                    return Err(err(self.line(), "each case must end with break or return (fall-through is not supported)"));
+                }
+                check_breaks(&body, false).map_err(|_| err(self.line(), "break inside a case must be the last statement"))?;
+                if is_default {
+                    if cond.is_some() {
+                        return Err(err(self.line(), "case and default on the same body are not supported"));
+                    }
+                    otherwise = Some(body);
+                } else {
+                    arms.push((cond.unwrap(), body));
+                }
+            }
+            let mut out = vec![S::Assign(tmp, subject)];
+            let otherwise = otherwise.unwrap_or_default();
+            if arms.is_empty() {
+                out.extend(otherwise);
+            } else {
+                out.push(S::If(arms, otherwise));
+            }
+            return Ok(Some(S::If(vec![(E::Bool(true), out)], vec![])));
         }
         if self.eat_kw("try") {
             let body = self.js_block()?;
@@ -2107,6 +2216,17 @@ fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
 #[allow(dead_code)] fn b_trunc(a: &V) -> V { V::N(num(a).trunc()) }
 #[allow(dead_code)] fn b_abs(a: &V) -> V { V::N(num(a).abs()) }
 #[allow(dead_code)] fn b_sqrt(a: &V) -> V { V::N(num(a).sqrt()) }
+#[allow(dead_code)] fn chars(v: &V) -> Vec<char> { b_str_s(v).chars().collect() }
+#[allow(dead_code)] fn bad_arg() -> ! { std::panic::panic_any("5|Invalid procedure call or argument".to_string()) }
+#[allow(dead_code)] fn b_left(s: &V, n: &V) -> V { let c = chars(s); let n = num(n).trunc(); if !(n >= 0.0) { bad_arg() } let k = (n as usize).min(c.len()); V::S(c[..k].iter().collect()) }
+#[allow(dead_code)] fn b_right(s: &V, n: &V) -> V { let c = chars(s); let n = num(n).trunc(); if !(n >= 0.0) { bad_arg() } let k = (n as usize).min(c.len()); V::S(c[c.len() - k..].iter().collect()) }
+#[allow(dead_code)] fn b_mid1(s: &V, a: &V, l: &V) -> V { let c = chars(s); let a = num(a).trunc(); if !(a >= 1.0) { bad_arg() } let st = (a as usize - 1).min(c.len()); let l = num(l).trunc(); let en = if l < 0.0 { c.len() } else { (st + l as usize).min(c.len()) }; V::S(c[st..en].iter().collect()) }
+#[allow(dead_code)] fn b_instr1(st: &V, s: &V, t: &V) -> V { let c = chars(s); let t = chars(t); let st = num(st).trunc(); if !(st >= 1.0) { bad_arg() } let st = st as usize - 1; if st > c.len() { return V::N(0.0) } if t.is_empty() { return V::N((st + 1) as f64) } let mut i = st; while i + t.len() <= c.len() { if c[i..i + t.len()] == t[..] { return V::N((i + 1) as f64) } i += 1; } V::N(0.0) }
+#[allow(dead_code)] fn b_index0(s: &V, t: &V) -> V { V::N(num(&b_instr1(&V::N(1.0), s, t)) - 1.0) }
+#[allow(dead_code)] fn b_replace_all(s: &V, a: &V, b: &V) -> V { let a = b_str_s(a); if a.is_empty() { return V::S(b_str_s(s)) } V::S(b_str_s(s).replace(&a, &b_str_s(b))) }
+#[allow(dead_code)] fn b_replace1(s: &V, a: &V, b: &V) -> V { V::S(b_str_s(s).replacen(&b_str_s(a), &b_str_s(b), 1)) }
+#[allow(dead_code)] fn b_slice(s: &V, a: &V, b: &V) -> V { let c = chars(s); let n = c.len() as f64; let f = |x: f64| { let x = if x.is_nan() { 0.0 } else { x.trunc() }; (if x < 0.0 { (n + x).max(0.0) } else { x.min(n) }) as usize }; let (st, en) = (f(num(a)), f(num(b))); if st >= en { return V::S(String::new()) } V::S(c[st..en].iter().collect()) }
+#[allow(dead_code)] fn b_substring(s: &V, a: &V, b: &V) -> V { let c = chars(s); let n = c.len() as f64; let f = |x: f64| { (if x.is_nan() || x < 0.0 { 0.0 } else { x.trunc().min(n) }) as usize }; let (mut st, mut en) = (f(num(a)), f(num(b))); if st > en { std::mem::swap(&mut st, &mut en) } V::S(c[st..en].iter().collect()) }
 fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
 fn rset(rec: &mut Rec, k: &str, v: V) { rec.insert(k.to_string(), v); }
 #[allow(dead_code)] fn idx(a: &[V], k: &V) -> usize { let n = num(k); if !(n >= 0.0) || n.fract() != 0.0 || n >= a.len() as f64 { panic!("9|Subscript out of range"); } n as usize }
@@ -2124,6 +2244,11 @@ fn dump(rec: &Rec) { println!("--- record"); for (k, v) in rec { println!("{}={}
 
 const PY_RT: &str = r#"# RKintone script_conv で変換 / converted by RKintone script_conv
 import math
+import sys
+
+# 日本語を出せるように / make sure non-ASCII text can be printed
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
 def fmt(n):
@@ -2214,6 +2339,80 @@ def b_floor(a): return float(math.floor(num(a)))
 def b_trunc(a): return float(math.trunc(num(a)))
 def b_abs(a): return abs(num(a))
 def b_sqrt(a): return math.sqrt(num(a))
+def bad_arg(): raise ValueError("5|Invalid procedure call or argument")
+
+
+def b_left(s, n):
+    n = num(n)
+    if not n >= 0:
+        bad_arg()
+    return b_str_s(s)[:int(n)]
+
+
+def b_right(s, n):
+    n = num(n)
+    if not n >= 0:
+        bad_arg()
+    s = b_str_s(s)
+    k = min(int(n), len(s))
+    return s[len(s) - k:]
+
+
+def b_mid1(s, a, l):
+    a, l, s = num(a), num(l), b_str_s(s)
+    if not a >= 1:
+        bad_arg()
+    st = min(int(a) - 1, len(s))
+    return s[st:] if l < 0 else s[st:st + int(l)]
+
+
+def b_instr1(st, s, t):
+    st, s, t = num(st), b_str_s(s), b_str_s(t)
+    if not st >= 1:
+        bad_arg()
+    st = int(st) - 1
+    if st > len(s):
+        return 0.0
+    if t == "":
+        return float(st + 1)
+    return float(s.find(t, st) + 1)
+
+
+def b_index0(s, t): return b_instr1(1.0, s, t) - 1.0
+
+
+def b_replace_all(s, a, b):
+    a = b_str_s(a)
+    return b_str_s(s) if a == "" else b_str_s(s).replace(a, b_str_s(b))
+
+
+def b_replace1(s, a, b): return b_str_s(s).replace(b_str_s(a), b_str_s(b), 1)
+
+
+def _cut(x, n, neg):
+    x = num(x)
+    if x != x:
+        return 0
+    x = math.trunc(x) if abs(x) < 1e300 else x
+    if x < 0:
+        return max(n + x, 0) if neg else 0
+    return int(min(x, n))
+
+
+def b_slice(s, a, b):
+    s = b_str_s(s)
+    st, en = int(_cut(a, len(s), True)), int(_cut(b, len(s), True))
+    return s[st:en] if st < en else ""
+
+
+def b_substring(s, a, b):
+    s = b_str_s(s)
+    st, en = int(_cut(a, len(s), False)), int(_cut(b, len(s), False))
+    if st > en:
+        st, en = en, st
+    return s[st:en]
+
+
 def rget(rec, k): return rec.get(k, "")
 def rset(rec, k, v): rec[k] = v
 
@@ -2431,6 +2630,144 @@ def b_sqrt(a: V) -> V:
     for _ in range(60):
         g = (g + x / g) / 2.0
     return vn(g)
+
+
+def chars(v: V) -> List[String]:
+    var out = List[String]()
+    var s = b_str_s(v)
+    for c in s.codepoint_slices():
+        out.append(String(c))
+    return out^
+
+
+def join(c: List[String], st: Int, en: Int) -> String:
+    var out = String("")
+    for i in range(st, en):
+        out += c[i]
+    return out
+
+
+def bad_arg() raises:
+    raise Error("5|Invalid procedure call or argument")
+
+
+def b_left(s: V, n: V) raises -> V:
+    var c = chars(s)
+    var x = num(n)
+    if not (x >= 0.0):
+        bad_arg()
+    return vs(join(c, 0, min(Int(x), len(c))))
+
+
+def b_right(s: V, n: V) raises -> V:
+    var c = chars(s)
+    var x = num(n)
+    if not (x >= 0.0):
+        bad_arg()
+    var k = min(Int(x), len(c))
+    return vs(join(c, len(c) - k, len(c)))
+
+
+def b_mid1(s: V, a: V, l: V) raises -> V:
+    var c = chars(s)
+    var x = num(a)
+    if not (x >= 1.0):
+        bad_arg()
+    var st = min(Int(x) - 1, len(c))
+    var ln = num(l)
+    var en = len(c) if ln < 0.0 else min(st + Int(ln), len(c))
+    return vs(join(c, st, en))
+
+
+def b_instr1(st: V, s: V, t: V) raises -> V:
+    var c = chars(s)
+    var w = chars(t)
+    var x = num(st)
+    if not (x >= 1.0):
+        bad_arg()
+    var i = Int(x) - 1
+    if i > len(c):
+        return vn(0.0)
+    if len(w) == 0:
+        return vn(Float64(i + 1))
+    while i + len(w) <= len(c):
+        var ok = True
+        for j in range(len(w)):
+            if c[i + j] != w[j]:
+                ok = False
+                break
+        if ok:
+            return vn(Float64(i + 1))
+        i += 1
+    return vn(0.0)
+
+
+def b_index0(s: V, t: V) raises -> V:
+    return vn(num(b_instr1(vn(1.0), s, t)) - 1.0)
+
+
+def rep_n(s: V, a: V, b: V, limit: Int) raises -> V:
+    var c = chars(s)
+    var w = chars(a)
+    var r = b_str_s(b)
+    var out = String("")
+    var i = 0
+    var done = 0
+    if len(w) == 0:
+        return vs(r + b_str_s(s)) if limit == 1 else s
+    while i < len(c):
+        if done < limit and i + len(w) <= len(c):
+            var ok = True
+            for j in range(len(w)):
+                if c[i + j] != w[j]:
+                    ok = False
+                    break
+            if ok:
+                out += r
+                i += len(w)
+                done += 1
+                continue
+        out += c[i]
+        i += 1
+    return vs(out)
+
+
+def b_replace_all(s: V, a: V, b: V) raises -> V:
+    return rep_n(s, a, b, 1 << 60)
+
+
+def b_replace1(s: V, a: V, b: V) raises -> V:
+    return rep_n(s, a, b, 1)
+
+
+def cut(x: Float64, n: Int, neg: Bool) -> Int:
+    if x != x:
+        return 0
+    if x < 0.0:
+        if not neg:
+            return 0
+        return max(n + Int(x), 0) if x > -1e15 else 0
+    return n if x >= Float64(n) else Int(x)
+
+
+def b_slice(s: V, a: V, b: V) raises -> V:
+    var c = chars(s)
+    var st = cut(num(a), len(c), True)
+    var en = cut(num(b), len(c), True)
+    if st >= en:
+        return vs(String(""))
+    return vs(join(c, st, en))
+
+
+def b_substring(s: V, a: V, b: V) raises -> V:
+    var c = chars(s)
+    var st = cut(num(a), len(c), False)
+    var en = cut(num(b), len(c), False)
+    if st > en:
+        var t = st
+        st = en
+        en = t
+    return vs(join(c, st, en))
 
 
 def rget(rec: Dict[String, V], k: String) raises -> V:
