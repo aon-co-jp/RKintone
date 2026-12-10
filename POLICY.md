@@ -1068,3 +1068,23 @@
 - Measured: `verify.sh` gained `loop.bas` and `loop.js`; **21/21 match** overall (the original JS under node and Python, Rust and Mojo converted from VBA and JS). All `cargo test` pass (13, 25, scripts_conv 7).
 - Limit: `Dim x As String` inside a loop is reset to "" on every pass (VBA does not reset it).
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 13:00. Next: `On Error Resume Next`, JS try/catch, `Select Case`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-11 Select Case・JS の try/catch・On Error Resume Next / Select Case, JS try/catch, On Error Resume Next
+
+**日本語**
+- VBA の `Select Case`: `Case 値, 値`・`Case 下 To 上`・`Case Is >= 値`(`Is` は省略可)・`Case Else`。式は最初に1回だけ計算し、最初に合った Case だけを実行する。
+- JS の `try { } catch (e) { }` と `throw new Error('説明')`。catch の中では `e.message` が使える。`finally`、`e.message` 以外(`e.stack` など)、try の中から外のループを抜ける `break` は誤りにする。
+- VBA の `On Error Resume Next`: それ以降の文を1つずつ保護し、誤りの文を飛ばして次へ進む。`Err.Number`・`Err.Description` は次の誤りか `Err.Clear` まで残る。If・For・While の中の文も1つずつ保護する。1手続きに On Error は1つまで。
+- 調査(出典と採否): Microsoft Learn「Select Case statement」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/select-case-statement)と「Using Select Case statements」(https://learn.microsoft.com/office/vba/language/concepts/getting-started/using-select-case-statements)。採用: 式は1回だけ計算する、最初に合った Case だけを実行する、`Is` は省略できる。採用せず: To の小さい値を先に書くという決まりの検査(逆の場合は合わないだけ)。GitHub: `replicraft/vba-rs`(Rust の VBA の解析と実行環境、Apache-2.0、2026-11 更新)と `decalage2/ViperMonkey` を確認した。採用せず: 新しいパッケージを入れるには所有者の許可が要り、外部のコードは写さない方針のため。互換性の比較対象としてだけ記録する。
+- 実測: `verify.sh` に `flow.bas`・`flow.js` を加え、全体で **27/27 一致**。`cargo test` 全件成功(13・25・scripts_conv 8)。
+- 制限: Resume Next でも、If・ループの条件そのものの誤りは保護しない(VBA では条件の誤りのあと本体に入る)。JS の配列の範囲外は、JS と違い誤りになる。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-11 13:00。次は JS の switch、VBA の文字列関数(Left・Right・Mid・InStr・Replace)、JS の対応する関数。区切りごとに Web・GitHub で調べ、出典と採否を PORTING に日英で記録。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- VBA `Select Case`: `Case a, b`, `Case lo To hi`, `Case Is >= x` (`Is` may be omitted), `Case Else`. The subject is evaluated once and only the first matching Case runs.
+- JS `try { } catch (e) { }` and `throw new Error('text')`; `e.message` works in the catch. `finally`, anything other than `e.message` (such as `e.stack`), and a `break` from inside a try to an outer loop are errors.
+- VBA `On Error Resume Next`: every following statement is protected; a failing statement is skipped and execution goes on. `Err.Number` and `Err.Description` stay set until the next error or `Err.Clear`. Statements inside If, For and While are protected one by one. One On Error per procedure.
+- Research (sources and decisions): Microsoft Learn "Select Case statement" (https://learn.microsoft.com/office/vba/language/reference/user-interface-help/select-case-statement) and "Using Select Case statements" (https://learn.microsoft.com/office/vba/language/concepts/getting-started/using-select-case-statements). Adopted: the subject is evaluated once, only the first matching Case runs, `Is` may be omitted. Not adopted: checking that the smaller bound comes before To (a reversed range simply never matches). GitHub: looked at `replicraft/vba-rs` (Rust VBA parser and runtime, Apache-2.0, updated 2026-11) and `decalage2/ViperMonkey`. Not adopted: a new package needs the owner's permission and outside code is not copied; recorded only as a compatibility reference.
+- Measured: `verify.sh` gained `flow.bas` and `flow.js`; **27/27 match** overall. All `cargo test` pass (13, 25, scripts_conv 8).
+- Limits: with Resume Next, an error in an If or loop condition itself is not protected (VBA enters the body after a failing condition). JS out-of-range array access is an error, unlike JS.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 13:00. Next: JS switch, VBA string functions (Left, Right, Mid, InStr, Replace) and their JS counterparts. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.

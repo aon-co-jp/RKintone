@@ -1,0 +1,12 @@
+grade=L
+after raise
+caught big
+err=9
+err=0 a1=2
+--- record
+label=Lw
+name=widget
+price=1200
+qty=9
+tax=2
+total=9
