@@ -16,6 +16,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", rkintone::access::hash(token));
         return Ok(());
     }
+    // `rkintone convert-script <vba|kintone-js> <rust|python|mojo> <file> [record.json]`: 変換結果を標準出力へ
+    if std::env::args().nth(1).as_deref() == Some("convert-script") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let [from, to, file, rest @ ..] = args.as_slice() else {
+            return Err("usage: rkintone convert-script <vba|kintone-js> <rust|python|mojo> <file> [record.json]".into());
+        };
+        let lang = rkintone::script_conv::Lang::parse(to).ok_or("to must be rust, python or mojo")?;
+        let record = match rest.first() {
+            Some(r) => serde_json::from_str(&std::fs::read_to_string(r)?)?,
+            None => Default::default(),
+        };
+        print!("{}", rkintone::script_conv::convert(from, &std::fs::read_to_string(file)?, lang, None, &record)?);
+        return Ok(());
+    }
     let data = std::env::var("RKINTONE_DATA").unwrap_or_else(|_| "rkintone.json".into());
     let port: u16 = match std::env::var("RKINTONE_PORT") {
         Ok(v) => v.parse()?,

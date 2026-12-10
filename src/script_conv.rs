@@ -1,0 +1,1836 @@
+//! ACCESS VBA と Kintone の JavaScript カスタマイズの単純な処理を、Rust・Python・Mojo へ変換する。
+//! Converts simple ACCESS VBA and Kintone JavaScript customizations to Rust, Python and Mojo.
+//!
+//! 対象: 変数・If・For・While・Sub/Function・MsgBox/Debug.Print/console.log/alert・レコードの読み書き。
+//! 値は「数・文字・真偽」の動的な型で表し(Kintone の値は文字で届くため)、変換先にも同じ小さな実行時を付ける。
+//! 対象外の書き方は推測せず、行番号つきの誤りにする。
+
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum E {
+    Num(f64),
+    Str(String),
+    Bool(bool),
+    Var(String),
+    Field(String),
+    Bin(&'static str, Box<E>, Box<E>),
+    Not(Box<E>),
+    Neg(Box<E>),
+    Call(String, Vec<E>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum S {
+    Assign(String, E),
+    SetField(String, E),
+    Print(E),
+    If(Vec<(E, Vec<S>)>, Vec<S>),
+    For { var: String, from: E, to: E, step: f64, body: Vec<S> },
+    While(E, Vec<S>),
+    Call(String, Vec<E>),
+    Return(Option<E>),
+}
+
+#[derive(Clone, Debug)]
+pub struct F {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Vec<S>,
+    pub returns: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Program {
+    pub funcs: Vec<F>,
+    pub entry: String,
+}
+
+const RET: &str = "ret_val";
+/// 組み込みの関数(変換後の名前)
+const BUILTINS: [&str; 10] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt"];
+
+fn err(line: usize, msg: impl std::fmt::Display) -> String {
+    format!("line {line}: {msg}")
+}
+
+// ---------------------------------------------------------------- 字句 / lexer
+
+#[derive(Clone, Debug, PartialEq)]
+enum T {
+    Num(f64),
+    Str(String),
+    Id(String),
+    Op(String),
+    Nl,
+}
+
+fn lex(src: &str, vba: bool) -> Result<Vec<(T, usize)>, String> {
+    let c: Vec<char> = src.chars().collect();
+    let mut out = Vec::new();
+    let (mut i, mut line) = (0, 1);
+    while i < c.len() {
+        let ch = c[i];
+        if ch == '\n' {
+            out.push((T::Nl, line));
+            line += 1;
+            i += 1;
+        } else if ch.is_whitespace() {
+            i += 1;
+        } else if vba && ch == '\'' || !vba && ch == '/' && c.get(i + 1) == Some(&'/') {
+            while i < c.len() && c[i] != '\n' {
+                i += 1;
+            }
+        } else if !vba && ch == '/' && c.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i < c.len() && !(c[i] == '*' && c.get(i + 1) == Some(&'/')) {
+                if c[i] == '\n' {
+                    line += 1;
+                }
+                i += 1;
+            }
+            i += 2;
+        } else if vba && ch == '_' && c[i + 1..].iter().take_while(|x| **x != '\n').all(|x| x.is_whitespace()) && i > 0 && c[i - 1].is_whitespace() {
+            // 行の継続
+            while i < c.len() && c[i] != '\n' {
+                i += 1;
+            }
+            i += 1;
+            line += 1;
+        } else if ch.is_ascii_digit() || ch == '.' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
+            let s = i;
+            while i < c.len() && (c[i].is_ascii_digit() || c[i] == '.') {
+                i += 1;
+            }
+            let t: String = c[s..i].iter().collect();
+            out.push((T::Num(t.parse().map_err(|_| err(line, format!("bad number {t}")))?), line));
+        } else if ch == '"' || !vba && (ch == '\'' || ch == '`') {
+            let q = ch;
+            let mut s = String::new();
+            i += 1;
+            loop {
+                match c.get(i) {
+                    None | Some('\n') => return Err(err(line, "unterminated string")),
+                    Some(&x) if x == q => {
+                        if vba && c.get(i + 1) == Some(&'"') {
+                            s.push('"');
+                            i += 2;
+                        } else {
+                            i += 1;
+                            break;
+                        }
+                    }
+                    Some('\\') if !vba => {
+                        let e = *c.get(i + 1).ok_or_else(|| err(line, "bad escape"))?;
+                        s.push(match e {
+                            'n' => '\n',
+                            't' => '\t',
+                            other => other,
+                        });
+                        i += 2;
+                    }
+                    Some('$') if q == '`' => return Err(err(line, "template literals with ${} are not supported")),
+                    Some(&x) => {
+                        s.push(x);
+                        i += 1;
+                    }
+                }
+            }
+            out.push((T::Str(s), line));
+        } else if ch.is_alphabetic() || ch == '_' || ch == '$' {
+            let s = i;
+            while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_' || c[i] == '$') {
+                i += 1;
+            }
+            out.push((T::Id(c[s..i].iter().collect()), line));
+        } else {
+            let three: String = c[i..(i + 3).min(c.len())].iter().collect();
+            let two: String = c[i..(i + 2).min(c.len())].iter().collect();
+            let op = if ["===", "!=="].contains(&three.as_str()) {
+                three
+            } else if ["<=", ">=", "<>", "==", "!=", "&&", "||", "++", "--", "+=", "-=", "*=", "/="].contains(&two.as_str()) {
+                two
+            } else {
+                ch.to_string()
+            };
+            i += op.chars().count();
+            out.push((T::Op(op), line));
+        }
+    }
+    out.push((T::Nl, line));
+    Ok(out)
+}
+
+struct P {
+    t: Vec<(T, usize)>,
+    i: usize,
+    vba: bool,
+    /// 関数の名前(小文字)→ 元の名前
+    funcs: BTreeMap<String, String>,
+    /// いま変換中の VBA Function の名前(戻り値の代入を見分ける)
+    current: Option<String>,
+    /// JavaScript でレコードを指す変数の名前
+    rec_vars: BTreeSet<String>,
+}
+
+impl P {
+    fn peek(&self) -> &T {
+        &self.t[self.i.min(self.t.len() - 1)].0
+    }
+    fn line(&self) -> usize {
+        self.t[self.i.min(self.t.len() - 1)].1
+    }
+    fn next(&mut self) -> T {
+        let t = self.peek().clone();
+        self.i += 1;
+        t
+    }
+    fn is_op(&self, o: &str) -> bool {
+        matches!(self.peek(), T::Op(x) if x == o)
+    }
+    fn is_kw(&self, k: &str) -> bool {
+        matches!(self.peek(), T::Id(x) if x.eq_ignore_ascii_case(k))
+    }
+    fn kw_at(&self, n: usize, k: &str) -> bool {
+        matches!(self.t.get(self.i + n), Some((T::Id(x), _)) if x.eq_ignore_ascii_case(k))
+    }
+    fn eat_op(&mut self, o: &str) -> bool {
+        let y = self.is_op(o);
+        if y {
+            self.i += 1;
+        }
+        y
+    }
+    fn eat_kw(&mut self, k: &str) -> bool {
+        let y = self.is_kw(k);
+        if y {
+            self.i += 1;
+        }
+        y
+    }
+    fn want_op(&mut self, o: &str) -> Result<(), String> {
+        if self.eat_op(o) { Ok(()) } else { Err(err(self.line(), format!("expected `{o}`, found {:?}", self.peek()))) }
+    }
+    fn want_kw(&mut self, k: &str) -> Result<(), String> {
+        if self.eat_kw(k) { Ok(()) } else { Err(err(self.line(), format!("expected `{k}`, found {:?}", self.peek()))) }
+    }
+    fn ident(&mut self) -> Result<String, String> {
+        match self.next() {
+            T::Id(x) => Ok(x),
+            other => Err(err(self.line(), format!("expected a name, found {other:?}"))),
+        }
+    }
+    fn skip_nl(&mut self) {
+        while !self.at_end() && (matches!(self.peek(), T::Nl) || self.is_op(";") || self.vba && self.is_op(":")) {
+            self.i += 1;
+        }
+    }
+    fn end_stmt(&mut self) -> Result<(), String> {
+        if matches!(self.peek(), T::Nl) || self.is_op(";") || self.vba && self.is_op(":") || !self.vba && self.is_op("}") {
+            self.skip_nl();
+            Ok(())
+        } else {
+            Err(err(self.line(), format!("unexpected {:?}", self.peek())))
+        }
+    }
+    fn at_end(&self) -> bool {
+        self.i >= self.t.len() - 1
+    }
+
+    // ----------------------------------------------------------- 式 / expressions
+    fn expr(&mut self) -> Result<E, String> {
+        self.or()
+    }
+    fn or(&mut self) -> Result<E, String> {
+        let mut a = self.and()?;
+        while self.vba && self.eat_kw("Or") || !self.vba && self.eat_op("||") {
+            a = E::Bin("or", Box::new(a), Box::new(self.and()?));
+        }
+        Ok(a)
+    }
+    fn and(&mut self) -> Result<E, String> {
+        let mut a = self.not()?;
+        while self.vba && self.eat_kw("And") || !self.vba && self.eat_op("&&") {
+            a = E::Bin("and", Box::new(a), Box::new(self.not()?));
+        }
+        Ok(a)
+    }
+    fn not(&mut self) -> Result<E, String> {
+        if self.vba && self.eat_kw("Not") || !self.vba && self.eat_op("!") {
+            return Ok(E::Not(Box::new(self.not()?)));
+        }
+        self.cmp()
+    }
+    fn cmp(&mut self) -> Result<E, String> {
+        let a = self.concat()?;
+        let ops: &[(&str, &'static str)] = if self.vba {
+            &[("=", "=="), ("<>", "!="), ("<=", "<="), (">=", ">="), ("<", "<"), (">", ">")]
+        } else {
+            &[("===", "=="), ("!==", "!="), ("==", "=="), ("!=", "!="), ("<=", "<="), (">=", ">="), ("<", "<"), (">", ">")]
+        };
+        for (src, op) in ops {
+            if self.eat_op(src) {
+                return Ok(E::Bin(op, Box::new(a), Box::new(self.concat()?)));
+            }
+        }
+        Ok(a)
+    }
+    fn concat(&mut self) -> Result<E, String> {
+        let mut a = self.add()?;
+        while self.vba && self.eat_op("&") {
+            a = E::Bin("&", Box::new(a), Box::new(self.add()?));
+        }
+        Ok(a)
+    }
+    fn add(&mut self) -> Result<E, String> {
+        let mut a = self.mul()?;
+        loop {
+            if self.eat_op("+") {
+                a = E::Bin("+", Box::new(a), Box::new(self.mul()?));
+            } else if self.eat_op("-") {
+                a = E::Bin("-", Box::new(a), Box::new(self.mul()?));
+            } else {
+                return Ok(a);
+            }
+        }
+    }
+    fn mul(&mut self) -> Result<E, String> {
+        let mut a = self.unary()?;
+        loop {
+            let op = if self.eat_op("*") {
+                "*"
+            } else if self.eat_op("/") {
+                "/"
+            } else if self.vba && self.eat_kw("Mod") || !self.vba && self.eat_op("%") {
+                "%"
+            } else {
+                return Ok(a);
+            };
+            a = E::Bin(op, Box::new(a), Box::new(self.unary()?));
+        }
+    }
+    fn unary(&mut self) -> Result<E, String> {
+        if self.eat_op("-") {
+            return Ok(E::Neg(Box::new(self.unary()?)));
+        }
+        if self.eat_op("+") {
+            return Ok(E::Call("num".into(), vec![self.unary()?]));
+        }
+        self.postfix()
+    }
+    fn args(&mut self) -> Result<Vec<E>, String> {
+        let mut v = Vec::new();
+        if self.eat_op(")") {
+            return Ok(v);
+        }
+        loop {
+            v.push(self.expr()?);
+            if self.eat_op(")") {
+                return Ok(v);
+            }
+            self.want_op(",")?;
+        }
+    }
+    fn postfix(&mut self) -> Result<E, String> {
+        let mut e = self.primary()?;
+        if !self.vba {
+            // .length / .toUpperCase() / .toLowerCase() / .trim()
+            while self.is_op(".") {
+                let save = self.i;
+                self.i += 1;
+                let name = self.ident()?;
+                let call = self.eat_op("(");
+                if call {
+                    self.want_op(")")?;
+                }
+                let f = match (name.as_str(), call) {
+                    ("length", false) => "len",
+                    ("toUpperCase", true) => "upper",
+                    ("toLowerCase", true) => "lower",
+                    ("trim", true) => "trim",
+                    ("toString", true) => "str",
+                    _ => {
+                        self.i = save;
+                        return Err(err(self.line(), format!("unsupported member `.{name}`")));
+                    }
+                };
+                e = E::Call(f.into(), vec![e]);
+            }
+        }
+        Ok(e)
+    }
+    fn primary(&mut self) -> Result<E, String> {
+        let line = self.line();
+        match self.next() {
+            T::Num(n) => Ok(E::Num(n)),
+            T::Str(s) => Ok(E::Str(s)),
+            T::Op(o) if o == "(" => {
+                let e = self.expr()?;
+                self.want_op(")")?;
+                Ok(e)
+            }
+            T::Op(o) if self.vba && o == "!" => Err(err(line, "unexpected `!`")),
+            T::Id(id) => {
+                if self.vba {
+                    self.vba_name(id, line)
+                } else {
+                    self.js_name(id, line)
+                }
+            }
+            other => Err(err(line, format!("unexpected {other:?}"))),
+        }
+    }
+
+    // VBA: rs!code / rs("code") / Me!code / Me.code / 関数 / 変数
+    fn vba_name(&mut self, id: String, line: usize) -> Result<E, String> {
+        let lower = id.to_ascii_lowercase();
+        match lower.as_str() {
+            "true" => return Ok(E::Bool(true)),
+            "false" => return Ok(E::Bool(false)),
+            _ => {}
+        }
+        if self.eat_op("!") {
+            return Ok(E::Field(self.ident()?));
+        }
+        if lower == "me" && self.eat_op(".") {
+            return Ok(E::Field(self.ident()?));
+        }
+        if self.is_op("(") {
+            self.i += 1;
+            let args = self.args()?;
+            let builtin = match lower.as_str() {
+                "len" => Some("len"),
+                "ucase" | "ucase$" => Some("upper"),
+                "lcase" | "lcase$" => Some("lower"),
+                "trim" | "trim$" => Some("trim"),
+                "cstr" | "str" => Some("str"),
+                "val" | "cdbl" | "clng" | "csng" | "ccur" => Some("num"),
+                "int" => Some("floor"),
+                "fix" => Some("trunc"),
+                "abs" => Some("abs"),
+                "sqr" => Some("sqrt"),
+                _ => None,
+            };
+            if let Some(b) = builtin {
+                return Ok(E::Call(b.into(), args));
+            }
+            if let Some(f) = self.funcs.get(&lower) {
+                return Ok(E::Call(f.clone(), args));
+            }
+            // rs("code") の形
+            if let [E::Str(code)] = args.as_slice() {
+                return Ok(E::Field(code.clone()));
+            }
+            return Err(err(line, format!("unknown function `{id}`")));
+        }
+        if let Some(f) = self.funcs.get(&lower) {
+            if self.current.as_deref() != Some(&lower) {
+                return Ok(E::Call(f.clone(), vec![]));
+            }
+            return Ok(E::Var(RET.into()));
+        }
+        Ok(E::Var(lower))
+    }
+
+    // JS: record.code.value / record['code'].value / event.record.code.value / Number() / Math.x()
+    fn js_name(&mut self, id: String, line: usize) -> Result<E, String> {
+        match id.as_str() {
+            "true" => return Ok(E::Bool(true)),
+            "false" => return Ok(E::Bool(false)),
+            _ => {}
+        }
+        if let Some(code) = self.js_field(&id)? {
+            return Ok(E::Field(code));
+        }
+        if id == "Math" && self.eat_op(".") {
+            let f = self.ident()?;
+            self.want_op("(")?;
+            let args = self.args()?;
+            let b = match f.as_str() {
+                "floor" => "floor",
+                "trunc" => "trunc",
+                "abs" => "abs",
+                "sqrt" => "sqrt",
+                _ => return Err(err(line, format!("unsupported Math.{f}"))),
+            };
+            return Ok(E::Call(b.into(), args));
+        }
+        if self.eat_op("(") {
+            let args = self.args()?;
+            let b = match id.as_str() {
+                "Number" | "parseFloat" => Some("num"),
+                "parseInt" => Some("trunc_num"),
+                "String" => Some("str"),
+                _ => None,
+            };
+            if b == Some("trunc_num") {
+                return Ok(E::Call("trunc".into(), vec![E::Call("num".into(), args)]));
+            }
+            if let Some(b) = b {
+                return Ok(E::Call(b.into(), args));
+            }
+            if let Some(f) = self.funcs.get(&id.to_ascii_lowercase()) {
+                return Ok(E::Call(f.clone(), args));
+            }
+            return Err(err(line, format!("unknown function `{id}`")));
+        }
+        if self.is_op(".") {
+            return Err(err(line, format!("unsupported member access on `{id}`")));
+        }
+        Ok(E::Var(id.to_ascii_lowercase()))
+    }
+
+    /// `record.code.value` のような形なら項目コードを返す(`id` は読んだ直後)
+    fn js_field(&mut self, id: &str) -> Result<Option<String>, String> {
+        let save = self.i;
+        let mut is_rec = self.rec_vars.contains(id);
+        if id == "event" && self.is_op(".") && matches!(self.t.get(self.i + 1), Some((T::Id(x), _)) if x == "record") {
+            self.i += 2;
+            is_rec = true;
+        }
+        if !is_rec {
+            self.i = save;
+            return Ok(None);
+        }
+        let code = if self.eat_op(".") {
+            self.ident()?
+        } else if self.eat_op("[") {
+            let T::Str(s) = self.next() else { return Err(err(self.line(), "expected a quoted field code")) };
+            self.want_op("]")?;
+            s
+        } else {
+            self.i = save;
+            return Ok(None);
+        };
+        self.want_op(".")?;
+        let v = self.ident()?;
+        if v != "value" {
+            return Err(err(self.line(), "only `.value` of a field is supported"));
+        }
+        Ok(Some(code))
+    }
+
+    // ----------------------------------------------------------- VBA 文 / statements
+    fn vba_block(&mut self, ends: &[&str]) -> Result<Vec<S>, String> {
+        let mut out = Vec::new();
+        loop {
+            self.skip_nl();
+            if self.at_end() {
+                return Err(err(self.line(), format!("missing {}", ends.join("/"))));
+            }
+            if ends.iter().any(|e| {
+                let mut words = e.split(' ');
+                let first = words.next().unwrap();
+                let second = words.next();
+                self.is_kw(first) && second.is_none_or(|s| self.kw_at(1, s))
+            }) {
+                return Ok(out);
+            }
+            if let Some(s) = self.vba_stmt()? {
+                out.push(s);
+            }
+        }
+    }
+
+    fn vba_stmt(&mut self) -> Result<Option<S>, String> {
+        let line = self.line();
+        if self.eat_kw("Dim") || self.eat_kw("Const") {
+            let is_const = matches!(&self.t[self.i - 1].0, T::Id(x) if x.eq_ignore_ascii_case("Const"));
+            let mut first = None;
+            loop {
+                let name = self.ident()?.to_ascii_lowercase();
+                if self.eat_kw("As") {
+                    self.eat_kw("New");
+                    self.ident()?;
+                }
+                if is_const || self.is_op("=") {
+                    self.want_op("=")?;
+                    first = Some(S::Assign(name, self.expr()?));
+                }
+                if !self.eat_op(",") {
+                    break;
+                }
+            }
+            self.end_stmt()?;
+            return Ok(first);
+        }
+        if self.eat_kw("If") {
+            return self.vba_if().map(Some);
+        }
+        if self.eat_kw("For") {
+            let var = self.ident()?.to_ascii_lowercase();
+            self.want_op("=")?;
+            let from = self.expr()?;
+            self.want_kw("To")?;
+            let to = self.expr()?;
+            let step = if self.eat_kw("Step") { const_num(&self.expr()?).ok_or_else(|| err(line, "Step must be a constant number"))? } else { 1.0 };
+            self.end_stmt()?;
+            let body = self.vba_block(&["Next"])?;
+            self.want_kw("Next")?;
+            if matches!(self.peek(), T::Id(_)) {
+                self.i += 1;
+            }
+            self.end_stmt()?;
+            return Ok(Some(S::For { var, from, to, step, body }));
+        }
+        if self.is_kw("Do") && self.kw_at(1, "While") {
+            self.i += 2;
+            let cond = self.expr()?;
+            self.end_stmt()?;
+            let body = self.vba_block(&["Loop"])?;
+            self.want_kw("Loop")?;
+            self.end_stmt()?;
+            return Ok(Some(S::While(cond, body)));
+        }
+        if self.eat_kw("While") {
+            let cond = self.expr()?;
+            self.end_stmt()?;
+            let body = self.vba_block(&["Wend"])?;
+            self.want_kw("Wend")?;
+            self.end_stmt()?;
+            return Ok(Some(S::While(cond, body)));
+        }
+        if self.eat_kw("Exit") {
+            self.ident()?;
+            self.end_stmt()?;
+            return Ok(Some(S::Return(self.current.as_ref().map(|_| E::Var(RET.into())))));
+        }
+        if self.eat_kw("MsgBox") {
+            let paren = self.eat_op("(");
+            let e = self.expr()?;
+            if self.eat_op(",") {
+                return Err(err(line, "MsgBox with buttons or a title is not supported"));
+            }
+            if paren {
+                self.want_op(")")?;
+            }
+            self.end_stmt()?;
+            return Ok(Some(S::Print(e)));
+        }
+        if self.is_kw("Debug") && matches!(self.t.get(self.i + 1), Some((T::Op(o), _)) if o == ".") {
+            self.i += 2;
+            self.want_kw("Print")?;
+            let e = self.expr()?;
+            self.end_stmt()?;
+            return Ok(Some(S::Print(e)));
+        }
+        if self.eat_kw("Call") {
+            let name = self.ident()?;
+            let f = self.funcs.get(&name.to_ascii_lowercase()).cloned().ok_or_else(|| err(line, format!("unknown procedure `{name}`")))?;
+            let args = if self.eat_op("(") { self.args()? } else { vec![] };
+            self.end_stmt()?;
+            return Ok(Some(S::Call(f, args)));
+        }
+        if self.eat_kw("Set") {
+            return Err(err(line, "object variables (Set) are not supported; use rs!code or Me!code for the current record"));
+        }
+        // rs.Edit / rs.Update は書き込みの区切りなので捨てる(書き込みは代入の時点で行う)
+        if matches!(self.peek(), T::Id(_)) && matches!(self.t.get(self.i + 1), Some((T::Op(o), _)) if o == ".") && matches!(self.t.get(self.i + 2), Some((T::Id(m), _)) if ["edit", "update", "addnew"].contains(&m.to_ascii_lowercase().as_str())) {
+            self.i += 3;
+            self.end_stmt()?;
+            return Ok(None);
+        }
+        // 代入か手続きの呼び出し
+        let target = self.primary()?;
+        if self.eat_op("=") {
+            let value = self.expr()?;
+            self.end_stmt()?;
+            return Ok(Some(match target {
+                E::Var(v) => S::Assign(v, value),
+                E::Field(c) => S::SetField(c, value),
+                _ => return Err(err(line, "cannot assign to this")),
+            }));
+        }
+        let call = match target {
+            E::Call(name, args) if self.funcs.values().any(|f| f == &name) => S::Call(name, args),
+            E::Var(v) if self.funcs.contains_key(&v) => {
+                let name = self.funcs[&v].clone();
+                let mut args = Vec::new();
+                if !matches!(self.peek(), T::Nl) {
+                    loop {
+                        args.push(self.expr()?);
+                        if !self.eat_op(",") {
+                            break;
+                        }
+                    }
+                }
+                S::Call(name, args)
+            }
+            other => return Err(err(line, format!("unsupported statement starting with {other:?}"))),
+        };
+        self.end_stmt()?;
+        Ok(Some(call))
+    }
+
+    fn vba_if(&mut self) -> Result<S, String> {
+        let mut arms = Vec::new();
+        let cond = self.expr()?;
+        self.want_kw("Then")?;
+        if !matches!(self.peek(), T::Nl) {
+            // 1行の If
+            let s = self.vba_stmt()?.into_iter().collect();
+            arms.push((cond, s));
+            return Ok(S::If(arms, vec![]));
+        }
+        let body = self.vba_block(&["ElseIf", "Else", "End If"])?;
+        arms.push((cond, body));
+        loop {
+            if self.eat_kw("ElseIf") {
+                let c = self.expr()?;
+                self.want_kw("Then")?;
+                let b = self.vba_block(&["ElseIf", "Else", "End If"])?;
+                arms.push((c, b));
+            } else if self.eat_kw("Else") {
+                let b = self.vba_block(&["End If"])?;
+                self.i += 2;
+                self.end_stmt()?;
+                return Ok(S::If(arms, b));
+            } else {
+                self.i += 2;
+                self.end_stmt()?;
+                return Ok(S::If(arms, vec![]));
+            }
+        }
+    }
+
+    fn vba_program(&mut self, entry: Option<&str>) -> Result<Program, String> {
+        // 先に手続きの名前を集める
+        for k in 0..self.t.len().saturating_sub(1) {
+            if let (T::Id(a), T::Id(b)) = (&self.t[k].0, &self.t[k + 1].0) {
+                let prev_end = k > 0 && matches!(&self.t[k - 1].0, T::Id(x) if x.eq_ignore_ascii_case("End") || x.eq_ignore_ascii_case("Exit"));
+                if (a.eq_ignore_ascii_case("Sub") || a.eq_ignore_ascii_case("Function")) && !prev_end {
+                    self.funcs.insert(b.to_ascii_lowercase(), b.clone());
+                }
+            }
+        }
+        let mut funcs = Vec::new();
+        loop {
+            self.skip_nl();
+            if self.at_end() {
+                break;
+            }
+            if self.eat_kw("Option") {
+                while !matches!(self.peek(), T::Nl) {
+                    self.i += 1;
+                }
+                self.end_stmt()?;
+                continue;
+            }
+            self.eat_kw("Public");
+            self.eat_kw("Private");
+            let returns = if self.eat_kw("Function") {
+                true
+            } else if self.eat_kw("Sub") {
+                false
+            } else {
+                return Err(err(self.line(), "only Sub and Function are allowed at module level"));
+            };
+            let name = self.ident()?;
+            self.want_op("(")?;
+            let mut params = Vec::new();
+            while !self.eat_op(")") {
+                self.eat_kw("ByVal");
+                self.eat_kw("ByRef");
+                self.eat_kw("Optional");
+                params.push(self.ident()?.to_ascii_lowercase());
+                if self.eat_kw("As") {
+                    self.ident()?;
+                }
+                self.eat_op(",");
+            }
+            if self.eat_kw("As") {
+                self.ident()?;
+            }
+            self.end_stmt()?;
+            self.current = returns.then(|| name.to_ascii_lowercase());
+            let mut body = self.vba_block(&["End Sub", "End Function"])?;
+            self.i += 2;
+            self.current = None;
+            if returns {
+                body.insert(0, S::Assign(RET.into(), E::Num(0.0)));
+                body.push(S::Return(Some(E::Var(RET.into()))));
+            }
+            funcs.push(F { name, params, body, returns });
+        }
+        let entry = match entry {
+            Some(e) => funcs.iter().find(|f| f.name.eq_ignore_ascii_case(e)).ok_or_else(|| format!("entry `{e}` not found"))?.name.clone(),
+            None => funcs.iter().find(|f| !f.returns && f.params.is_empty()).ok_or("no Sub without parameters to start from")?.name.clone(),
+        };
+        Ok(Program { funcs, entry })
+    }
+
+    // ----------------------------------------------------------- JS 文 / statements
+    fn js_block(&mut self) -> Result<Vec<S>, String> {
+        self.skip_nl();
+        if !self.eat_op("{") {
+            // 中かっこのない1文
+            return Ok(self.js_stmt()?.into_iter().collect());
+        }
+        let mut out = Vec::new();
+        loop {
+            self.skip_nl();
+            if self.eat_op("}") {
+                return Ok(out);
+            }
+            if self.at_end() {
+                return Err(err(self.line(), "missing `}`"));
+            }
+            if let Some(s) = self.js_stmt()? {
+                out.push(s);
+            }
+        }
+    }
+
+    fn js_assign_tail(&mut self, target: E, line: usize) -> Result<S, String> {
+        let make = |v: E| match &target {
+            E::Var(n) => Ok(S::Assign(n.clone(), v)),
+            E::Field(c) => Ok(S::SetField(c.clone(), v)),
+            _ => Err(err(line, "cannot assign to this")),
+        };
+        for (src, op) in [("+=", "+"), ("-=", "-"), ("*=", "*"), ("/=", "/")] {
+            if self.eat_op(src) {
+                let v = self.expr()?;
+                return make(E::Bin(op, Box::new(target.clone()), Box::new(v)));
+            }
+        }
+        if self.eat_op("++") {
+            return make(E::Bin("+", Box::new(target.clone()), Box::new(E::Num(1.0))));
+        }
+        if self.eat_op("--") {
+            return make(E::Bin("-", Box::new(target.clone()), Box::new(E::Num(1.0))));
+        }
+        self.want_op("=")?;
+        let v = self.expr()?;
+        make(v)
+    }
+
+    fn js_stmt(&mut self) -> Result<Option<S>, String> {
+        let line = self.line();
+        if self.eat_kw("var") || self.eat_kw("let") || self.eat_kw("const") {
+            let name = self.ident()?;
+            if self.eat_op("=") {
+                // const record = event.record;
+                if self.is_kw("event") && matches!(self.t.get(self.i + 2), Some((T::Id(x), _)) if x == "record") && !matches!(self.t.get(self.i + 3), Some((T::Op(o), _)) if o == "." || o == "[") {
+                    self.i += 3;
+                    self.rec_vars.insert(name);
+                    self.end_stmt()?;
+                    return Ok(None);
+                }
+                let v = self.expr()?;
+                self.end_stmt()?;
+                return Ok(Some(S::Assign(name.to_ascii_lowercase(), v)));
+            }
+            self.end_stmt()?;
+            return Ok(None);
+        }
+        if self.eat_kw("if") {
+            let mut arms = Vec::new();
+            let mut otherwise = Vec::new();
+            loop {
+                self.want_op("(")?;
+                let c = self.expr()?;
+                self.want_op(")")?;
+                arms.push((c, self.js_block()?));
+                self.skip_nl();
+                if self.is_kw("else") && self.kw_at(1, "if") {
+                    self.i += 2;
+                    continue;
+                }
+                if self.eat_kw("else") {
+                    otherwise = self.js_block()?;
+                }
+                break;
+            }
+            return Ok(Some(S::If(arms, otherwise)));
+        }
+        if self.eat_kw("for") {
+            // for (let i = a; i <= b; i++) だけを受け付ける
+            self.want_op("(")?;
+            if !(self.eat_kw("let") || self.eat_kw("var")) {
+                return Err(err(line, "for must start with let or var"));
+            }
+            let var = self.ident()?.to_ascii_lowercase();
+            self.want_op("=")?;
+            let from = self.expr()?;
+            self.want_op(";")?;
+            let v2 = self.ident()?.to_ascii_lowercase();
+            let (to, down) = if self.eat_op("<=") {
+                (self.expr()?, false)
+            } else if self.eat_op("<") {
+                (E::Bin("-", Box::new(self.expr()?), Box::new(E::Num(1.0))), false)
+            } else if self.eat_op(">=") {
+                (self.expr()?, true)
+            } else if self.eat_op(">") {
+                (E::Bin("+", Box::new(self.expr()?), Box::new(E::Num(1.0))), true)
+            } else {
+                return Err(err(line, "for condition must be <, <=, > or >="));
+            };
+            self.want_op(";")?;
+            let v3 = self.ident()?.to_ascii_lowercase();
+            let step = if self.eat_op("++") {
+                1.0
+            } else if self.eat_op("--") {
+                -1.0
+            } else if self.eat_op("+=") {
+                const_num(&self.expr()?).ok_or_else(|| err(line, "step must be a constant number"))?
+            } else if self.eat_op("-=") {
+                -const_num(&self.expr()?).ok_or_else(|| err(line, "step must be a constant number"))?
+            } else {
+                return Err(err(line, "for update must be ++, --, += or -="));
+            };
+            self.want_op(")")?;
+            if v2 != var || v3 != var || (step < 0.0) != down {
+                return Err(err(line, "unsupported for loop shape"));
+            }
+            let body = self.js_block()?;
+            return Ok(Some(S::For { var, from, to, step, body }));
+        }
+        if self.eat_kw("while") {
+            self.want_op("(")?;
+            let c = self.expr()?;
+            self.want_op(")")?;
+            return Ok(Some(S::While(c, self.js_block()?)));
+        }
+        if self.eat_kw("return") {
+            if self.is_kw("event") {
+                self.i += 1;
+                self.end_stmt()?;
+                return Ok(Some(S::Return(None)));
+            }
+            let v = if matches!(self.peek(), T::Nl) || self.is_op(";") || self.is_op("}") { None } else { Some(self.expr()?) };
+            self.end_stmt()?;
+            return Ok(Some(S::Return(v)));
+        }
+        if self.is_kw("console") || self.is_kw("alert") || self.is_kw("window") {
+            if self.eat_kw("console") {
+                self.want_op(".")?;
+                self.want_kw("log")?;
+            } else {
+                if self.eat_kw("window") {
+                    self.want_op(".")?;
+                }
+                self.want_kw("alert")?;
+            }
+            self.want_op("(")?;
+            let e = self.expr()?;
+            if self.eat_op(",") {
+                return Err(err(line, "console.log with several values is not supported; join them with +"));
+            }
+            self.want_op(")")?;
+            self.end_stmt()?;
+            return Ok(Some(S::Print(e)));
+        }
+        let T::Id(id) = self.next() else { return Err(err(line, format!("unexpected {:?}", self.t[self.i - 1].0))) };
+        if let Some(code) = self.js_field(&id)? {
+            let s = self.js_assign_tail(E::Field(code), line)?;
+            self.end_stmt()?;
+            return Ok(Some(s));
+        }
+        if self.eat_op("(") {
+            let name = self.funcs.get(&id.to_ascii_lowercase()).cloned().ok_or_else(|| err(line, format!("unknown function `{id}`")))?;
+            let args = self.args()?;
+            self.end_stmt()?;
+            return Ok(Some(S::Call(name, args)));
+        }
+        let s = self.js_assign_tail(E::Var(id.to_ascii_lowercase()), line)?;
+        self.end_stmt()?;
+        Ok(Some(s))
+    }
+
+    fn js_function(&mut self, name: String) -> Result<F, String> {
+        self.want_op("(")?;
+        let mut params = Vec::new();
+        while !self.eat_op(")") {
+            params.push(self.ident()?.to_ascii_lowercase());
+            self.eat_op(",");
+        }
+        let body = self.js_block()?;
+        let returns = contains_value_return(&body);
+        Ok(F { name, params, body, returns })
+    }
+
+    fn js_program(&mut self, event: Option<&str>) -> Result<Program, String> {
+        for k in 0..self.t.len().saturating_sub(1) {
+            if let (T::Id(a), T::Id(b)) = (&self.t[k].0, &self.t[k + 1].0) {
+                if a == "function" {
+                    self.funcs.insert(b.to_ascii_lowercase(), b.clone());
+                }
+            }
+        }
+        let mut funcs = Vec::new();
+        let mut handlers: Vec<(Vec<String>, F)> = Vec::new();
+        loop {
+            self.skip_nl();
+            if self.at_end() {
+                break;
+            }
+            // (function () { 'use strict'; ... })(); の包みを外す
+            if self.is_op("(") && self.kw_at(1, "function") && matches!(self.t.get(self.i + 3), Some((T::Op(o), _)) if o == ")") {
+                self.i += 6;
+                continue;
+            }
+            if self.is_op("(") && self.kw_at(1, "function") {
+                self.i += 2;
+                self.want_op("(")?;
+                self.want_op(")")?;
+                self.want_op("{")?;
+                continue;
+            }
+            if self.is_op("}") && matches!(self.t.get(self.i + 1), Some((T::Op(o), _)) if o == ")") {
+                self.i += 2;
+                if self.eat_op("(") {
+                    self.want_op(")")?;
+                } else {
+                    self.want_op(")")?;
+                    self.want_op("(")?;
+                    self.want_op(")")?;
+                }
+                continue;
+            }
+            if matches!(self.peek(), T::Str(s) if s == "use strict") {
+                self.i += 1;
+                continue;
+            }
+            if self.eat_kw("function") {
+                let name = self.ident()?;
+                funcs.push(self.js_function(name)?);
+                continue;
+            }
+            if self.eat_kw("kintone") {
+                self.want_op(".")?;
+                self.want_kw("events")?;
+                self.want_op(".")?;
+                self.want_kw("on")?;
+                self.want_op("(")?;
+                let mut names = Vec::new();
+                if self.eat_op("[") {
+                    while !self.eat_op("]") {
+                        self.skip_nl();
+                        let T::Str(s) = self.next() else { return Err(err(self.line(), "expected an event name")) };
+                        names.push(s);
+                        self.skip_nl();
+                        self.eat_op(",");
+                        self.skip_nl();
+                    }
+                } else {
+                    let T::Str(s) = self.next() else { return Err(err(self.line(), "expected an event name")) };
+                    names.push(s);
+                }
+                self.want_op(",")?;
+                self.skip_nl();
+                let line = self.line();
+                let mut f = if self.eat_kw("function") {
+                    self.js_function(String::new())?
+                } else if self.eat_op("(") {
+                    // (event) => { ... }
+                    let p = self.ident()?;
+                    self.want_op(")")?;
+                    self.want_op("=")?;
+                    self.want_op(">")?;
+                    let body = self.js_block()?;
+                    F { name: String::new(), params: vec![p], body, returns: false }
+                } else {
+                    return Err(err(line, "expected a function"));
+                };
+                if f.params.first().is_some_and(|p| p != "event") {
+                    return Err(err(line, "name the handler's parameter `event`"));
+                }
+                f.params.clear();
+                f.returns = false;
+                f.name = format!("on_event_{}", handlers.len() + 1);
+                self.skip_nl();
+                self.want_op(")")?;
+                self.end_stmt().ok();
+                handlers.push((names, f));
+                continue;
+            }
+            return Err(err(self.line(), format!("unsupported top-level {:?}", self.peek())));
+        }
+        let pick = match event {
+            Some(e) => handlers.iter().position(|(n, _)| n.iter().any(|x| x == e)).ok_or_else(|| format!("no handler for event `{e}`"))?,
+            None if handlers.is_empty() => return Err("no kintone.events.on handler".into()),
+            None => 0,
+        };
+        let entry = handlers[pick].1.name.clone();
+        funcs.extend(handlers.into_iter().map(|(_, f)| f));
+        Ok(Program { funcs, entry })
+    }
+}
+
+fn contains_value_return(body: &[S]) -> bool {
+    body.iter().any(|s| match s {
+        S::Return(Some(_)) => true,
+        S::If(arms, e) => arms.iter().any(|(_, b)| contains_value_return(b)) || contains_value_return(e),
+        S::For { body, .. } | S::While(_, body) => contains_value_return(body),
+        _ => false,
+    })
+}
+
+fn const_num(e: &E) -> Option<f64> {
+    match e {
+        E::Num(n) => Some(*n),
+        E::Neg(x) => const_num(x).map(|n| -n),
+        _ => None,
+    }
+}
+
+/// ACCESS VBA を読む。`entry` は最初に動かす Sub(省略時は引数のない最初の Sub)。
+pub fn parse_vba(src: &str, entry: Option<&str>) -> Result<Program, String> {
+    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new() };
+    p.vba_program(entry)
+}
+
+/// Kintone の JavaScript カスタマイズを読む。`event` は動かすイベント名(省略時は最初の handler)。
+pub fn parse_js(src: &str, event: Option<&str>) -> Result<Program, String> {
+    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new() };
+    p.js_program(event)
+}
+
+// ---------------------------------------------------------------- 出力 / emit
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lang {
+    Rust,
+    Python,
+    Mojo,
+}
+
+impl Lang {
+    pub fn parse(s: &str) -> Option<Lang> {
+        match s.to_ascii_lowercase().as_str() {
+            "rust" => Some(Lang::Rust),
+            "python" | "rmojo" => Some(Lang::Python),
+            "mojo" => Some(Lang::Mojo),
+            _ => None,
+        }
+    }
+}
+
+fn locals(f: &F) -> BTreeSet<String> {
+    fn walk(b: &[S], out: &mut BTreeSet<String>) {
+        for s in b {
+            match s {
+                S::Assign(v, _) => {
+                    out.insert(v.clone());
+                }
+                S::For { var, body, .. } => {
+                    out.insert(var.clone());
+                    walk(body, out);
+                }
+                S::If(arms, e) => {
+                    arms.iter().for_each(|(_, b)| walk(b, out));
+                    walk(e, out);
+                }
+                S::While(_, b) => walk(b, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(&f.body, &mut out);
+    for p in &f.params {
+        out.remove(p);
+    }
+    out
+}
+
+fn ident(name: &str) -> String {
+    // 変換先の予約語と重ならないように
+    let reserved = ["fn", "let", "mut", "type", "match", "loop", "move", "ref", "self", "def", "var", "from", "in", "is", "not", "and", "or", "pass", "lambda", "global", "print", "len", "str", "rec", "main", "struct", "trait", "impl", "use", "mod", "pub", "where", "async", "await", "yield", "with", "as", "del", "try", "raise"];
+    let mut s: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    if s.is_empty() || s.chars().next().unwrap().is_ascii_digit() || reserved.contains(&s.as_str()) {
+        s = format!("v_{s}");
+    }
+    s
+}
+
+fn fname(name: &str) -> String {
+    format!("u_{}", ident(name).to_ascii_lowercase())
+}
+
+fn quote(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\t' => o.push_str("\\t"),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+fn num_lit(n: f64) -> String {
+    let s = format!("{n:?}");
+    if s.contains('.') || s.contains('e') { s } else { format!("{s}.0") }
+}
+
+struct Em {
+    lang: Lang,
+    out: String,
+    funcs: BTreeMap<String, bool>,
+}
+
+impl Em {
+    fn e(&self, e: &E) -> String {
+        let l = self.lang;
+        match e {
+            E::Num(n) => match l {
+                Lang::Python => format!("float({})", num_lit(*n)),
+                _ => format!("vn({})", num_lit(*n)),
+            },
+            E::Str(s) => match l {
+                Lang::Python => quote(s),
+                Lang::Rust => format!("vs({})", quote(s)),
+                Lang::Mojo => format!("vs(String({}))", quote(s)),
+            },
+            E::Bool(b) => match l {
+                Lang::Python => if *b { "True".into() } else { "False".into() },
+                _ => format!("vb({b})"),
+            },
+            E::Var(v) => match l {
+                Lang::Rust => format!("{}.clone()", ident(v)),
+                _ => ident(v),
+            },
+            E::Field(c) => match l {
+                Lang::Rust => format!("rget(rec, {})", quote(c)),
+                _ => format!("rget(rec, {})", quote(c)),
+            },
+            E::Bin(op, a, b) => {
+                let f = match *op {
+                    "+" => "add",
+                    "-" => "sub",
+                    "*" => "mul",
+                    "/" => "div",
+                    "%" => "rem",
+                    "&" => "cat",
+                    "==" => "eq",
+                    "!=" => "ne",
+                    "<" => "lt",
+                    "<=" => "le",
+                    ">" => "gt",
+                    ">=" => "ge",
+                    "and" => "and_",
+                    "or" => "or_",
+                    _ => unreachable!(),
+                };
+                let (a, b) = (self.e(a), self.e(b));
+                match l {
+                    Lang::Rust => format!("{f}(&{a}, &{b})"),
+                    _ => format!("{f}({a}, {b})"),
+                }
+            }
+            E::Not(a) => match l {
+                Lang::Rust => format!("not_(&{})", self.e(a)),
+                _ => format!("not_({})", self.e(a)),
+            },
+            E::Neg(a) => match l {
+                Lang::Rust => format!("neg(&{})", self.e(a)),
+                _ => format!("neg({})", self.e(a)),
+            },
+            E::Call(name, args) => {
+                if BUILTINS.contains(&name.as_str()) {
+                    let a: Vec<String> = args.iter().map(|x| self.e(x)).collect();
+                    match l {
+                        Lang::Rust => format!("b_{name}(&{})", a.join(", &")),
+                        _ => format!("b_{name}({})", a.join(", ")),
+                    }
+                } else {
+                    if l == Lang::Rust {
+                        // 引数を先に計算してから rec を渡す(借用が重ならないように)
+                        let lets: String = args.iter().enumerate().map(|(k, x)| format!("let a{k} = {}; ", self.e(x))).collect();
+                        let names: String = (0..args.len()).map(|k| format!(", a{k}")).collect();
+                        return format!("{{ {lets}{}(rec{names}) }}", fname(name));
+                    }
+                    let mut a = vec!["rec".to_string()];
+                    a.extend(args.iter().map(|x| self.e(x)));
+                    format!("{}({})", fname(name), a.join(", "))
+                }
+            }
+        }
+    }
+
+    fn line(&mut self, depth: usize, s: &str) {
+        let pad = if self.lang == Lang::Rust { "    " } else { "    " };
+        for _ in 0..depth {
+            self.out.push_str(pad);
+        }
+        self.out.push_str(s);
+        self.out.push('\n');
+    }
+
+    fn cond(&self, e: &E) -> String {
+        match self.lang {
+            Lang::Rust => format!("truth(&{})", self.e(e)),
+            _ => format!("truth({})", self.e(e)),
+        }
+    }
+
+    fn block(&mut self, b: &[S], d: usize, f: &F) {
+        if b.is_empty() && self.lang != Lang::Rust {
+            self.line(d, "pass");
+        }
+        for s in b {
+            self.stmt(s, d, f);
+        }
+    }
+
+    fn stmt(&mut self, s: &S, d: usize, f: &F) {
+        let rust = self.lang == Lang::Rust;
+        match s {
+            S::Assign(v, e) => {
+                let t = format!("{} = {}{}", ident(v), self.e(e), if rust { ";" } else { "" });
+                self.line(d, &t);
+            }
+            S::SetField(c, e) => {
+                let t = if rust { format!("{{ let v = {}; rset(rec, {}, v); }}", self.e(e), quote(c)) } else { format!("rset(rec, {}, {})", quote(c), self.e(e)) };
+                self.line(d, &t);
+            }
+            S::Print(e) => {
+                let t = if rust { format!("println!(\"{{}}\", b_str_s(&{}));", self.e(e)) } else { format!("print(b_str_s({}))", self.e(e)) };
+                self.line(d, &t);
+            }
+            S::Call(n, a) => {
+                let c = self.e(&E::Call(n.clone(), a.clone()));
+                let t = if rust { format!("{c};") } else if self.funcs.get(n).copied().unwrap_or(false) { format!("_ = {c}") } else { c };
+                self.line(d, &t);
+            }
+            S::Return(v) => {
+                let t = match (v, f.returns) {
+                    (Some(e), true) => format!("return {}{}", self.e(e), if rust { ";" } else { "" }),
+                    (_, true) => format!("return {}{}", self.e(&E::Num(0.0)), if rust { ";" } else { "" }),
+                    _ => format!("return{}", if rust { ";" } else { "" }),
+                };
+                self.line(d, &t);
+            }
+            S::If(arms, otherwise) => {
+                for (k, (c, b)) in arms.iter().enumerate() {
+                    let head = match (rust, k) {
+                        (true, 0) => format!("if {} {{", self.cond(c)),
+                        (true, _) => format!("}} else if {} {{", self.cond(c)),
+                        (false, 0) => format!("if {}:", self.cond(c)),
+                        (false, _) => format!("elif {}:", self.cond(c)),
+                    };
+                    self.line(d, &head);
+                    self.block(b, d + 1, f);
+                }
+                if !otherwise.is_empty() {
+                    self.line(d, if rust { "} else {" } else { "else:" });
+                    self.block(otherwise, d + 1, f);
+                }
+                if rust {
+                    self.line(d, "}");
+                }
+            }
+            S::For { var, from, to, step, body } => {
+                // 終わりの値は最初に1回だけ計算する(VBA と同じ)。JS は毎回比べるが、本体で変えない単純な形だけを受け付ける。
+                let v = ident(var);
+                let cmp = if *step >= 0.0 { "le" } else { "ge" };
+                let st = num_lit(*step);
+                if rust {
+                    self.line(d, &format!("{v} = {};", self.e(from)));
+                    self.line(d, &format!("let end_{v} = {};", self.e(to)));
+                    self.line(d, &format!("while truth(&{cmp}(&{v}, &end_{v})) {{"));
+                    self.block(body, d + 1, f);
+                    self.line(d + 1, &format!("{v} = add(&{v}, &vn({st}));"));
+                    self.line(d, "}");
+                } else {
+                    let vn_ = if self.lang == Lang::Python { format!("float({st})") } else { format!("vn({st})") };
+                    self.line(d, &format!("{v} = {}", self.e(from)));
+                    self.line(d, &format!("var end_{v} = {}", self.e(to)).replace("var ", if self.lang == Lang::Mojo { "var " } else { "" }));
+                    self.line(d, &format!("while truth({cmp}({v}, end_{v})):"));
+                    self.block(body, d + 1, f);
+                    self.line(d + 1, &format!("{v} = add({v}, {vn_})"));
+                }
+            }
+            S::While(c, b) => {
+                if rust {
+                    self.line(d, &format!("while {} {{", self.cond(c)));
+                    self.block(b, d + 1, f);
+                    self.line(d, "}");
+                } else {
+                    self.line(d, &format!("while {}:", self.cond(c)));
+                    self.block(b, d + 1, f);
+                }
+            }
+        }
+    }
+
+    fn func(&mut self, f: &F) {
+        let ls = locals(f);
+        let name = fname(&f.name);
+        match self.lang {
+            Lang::Rust => {
+                let mut ps = vec!["rec: &mut Rec".to_string()];
+                ps.extend(f.params.iter().map(|p| format!("mut {}: V", ident(p))));
+                let ret = if f.returns { " -> V" } else { "" };
+                self.line(0, "#[allow(unused_mut, unused_variables, unused_assignments, non_snake_case)]");
+                self.line(0, &format!("fn {name}({}){ret} {{", ps.join(", ")));
+                for v in &ls {
+                    self.line(1, &format!("let mut {} = vn(0.0);", ident(v)));
+                }
+                self.block(&f.body, 1, f);
+                if f.returns {
+                    self.line(1, "#[allow(unreachable_code)]");
+                    self.line(1, "vn(0.0)");
+                }
+                self.line(0, "}");
+            }
+            Lang::Python => {
+                let mut ps = vec!["rec".to_string()];
+                ps.extend(f.params.iter().map(|p| ident(p)));
+                self.line(0, &format!("def {name}({}):", ps.join(", ")));
+                for v in &ls {
+                    self.line(1, &format!("{} = 0.0", ident(v)));
+                }
+                self.block(&f.body, 1, f);
+                if f.returns && !matches!(f.body.last(), Some(S::Return(_))) {
+                    self.line(1, "return 0.0");
+                }
+            }
+            Lang::Mojo => {
+                let mut ps = vec!["mut rec: Dict[String, V]".to_string()];
+                ps.extend(f.params.iter().map(|p| format!("var {}: V", ident(p))));
+                let ret = if f.returns { " -> V" } else { "" };
+                self.line(0, &format!("def {name}({}) raises{ret}:", ps.join(", ")));
+                for v in &ls {
+                    self.line(1, &format!("var {} = vn(0.0)", ident(v)));
+                }
+                self.block(&f.body, 1, f);
+                if f.returns && !matches!(f.body.last(), Some(S::Return(_))) {
+                    self.line(1, "return vn(0.0)");
+                }
+            }
+        }
+        self.out.push('\n');
+    }
+}
+
+/// レコードの初期値(JSON の数・文字・真偽)を変換先の書き方にする。
+fn record_init(lang: Lang, record: &serde_json::Map<String, serde_json::Value>) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for (k, v) in record {
+        let e = match v {
+            serde_json::Value::Number(n) => E::Num(n.as_f64().ok_or("bad number")?),
+            serde_json::Value::String(s) => E::Str(s.clone()),
+            serde_json::Value::Bool(b) => E::Bool(*b),
+            _ => return Err(format!("record value for `{k}` must be a number, string or boolean")),
+        };
+        let em = Em { lang, out: String::new(), funcs: BTreeMap::new() };
+        out.push(match lang {
+            Lang::Rust => format!("rset(&mut rec, {}, {});", quote(k), em.e(&e)),
+            _ => format!("rset(rec, {}, {})", quote(k), em.e(&e)),
+        });
+    }
+    Ok(out)
+}
+
+/// 変換する。出力は単独で動くプログラムで、print の行のあとに `--- record` と `code=value` を名前順に出す。
+pub fn emit(p: &Program, lang: Lang, record: &serde_json::Map<String, serde_json::Value>) -> Result<String, String> {
+    let mut em = Em { lang, out: String::new(), funcs: p.funcs.iter().map(|f| (f.name.clone(), f.returns)).collect() };
+    em.out.push_str(match lang {
+        Lang::Rust => RUST_RT,
+        Lang::Python => PY_RT,
+        Lang::Mojo => MOJO_RT,
+    });
+    em.out.push('\n');
+    for f in &p.funcs {
+        em.func(f);
+    }
+    let init = record_init(lang, record)?;
+    let entry = fname(&p.entry);
+    match lang {
+        Lang::Rust => {
+            em.line(0, "fn main() {");
+            em.line(1, "let mut rec: Rec = Rec::new();");
+            for i in &init {
+                em.line(1, i);
+            }
+            em.line(1, &format!("{entry}(&mut rec);"));
+            em.line(1, "dump(&rec);");
+            em.line(0, "}");
+        }
+        Lang::Python => {
+            em.line(0, "def main():");
+            em.line(1, "rec = {}");
+            for i in &init {
+                em.line(1, i);
+            }
+            em.line(1, &format!("{entry}(rec)"));
+            em.line(1, "dump(rec)");
+            em.out.push_str("\n\nif __name__ == \"__main__\":\n    main()\n");
+        }
+        Lang::Mojo => {
+            em.line(0, "def main() raises:");
+            em.line(1, "var rec = Dict[String, V]()");
+            for i in &init {
+                em.line(1, i);
+            }
+            em.line(1, &format!("{entry}(rec)"));
+            em.line(1, "dump(rec)");
+        }
+    }
+    Ok(em.out)
+}
+
+/// 元の言語の名前("vba" / "kintone-js")から読む。
+pub fn convert(from: &str, source: &str, to: Lang, entry: Option<&str>, record: &serde_json::Map<String, serde_json::Value>) -> Result<String, String> {
+    let p = match from.to_ascii_lowercase().as_str() {
+        "vba" | "access-vba" => parse_vba(source, entry)?,
+        "js" | "javascript" | "kintone-js" => parse_js(source, entry)?,
+        other => return Err(format!("unknown source language `{other}` (vba or kintone-js)")),
+    };
+    emit(&p, to, record)
+}
+
+const RUST_RT: &str = r#"// RKintone script_conv で変換 / converted by RKintone script_conv
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug)]
+enum V { N(f64), S(String), B(bool) }
+type Rec = BTreeMap<String, V>;
+fn vn(n: f64) -> V { V::N(n) }
+fn vs(s: &str) -> V { V::S(s.to_string()) }
+fn vb(b: bool) -> V { V::B(b) }
+fn fmt(n: f64) -> String { if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { format!("{}", n) } }
+fn num(v: &V) -> f64 { match v { V::N(n) => *n, V::S(s) => { let t = s.trim(); if t.is_empty() { 0.0 } else { t.parse().unwrap_or(f64::NAN) } }, V::B(b) => if *b { 1.0 } else { 0.0 } } }
+fn b_str_s(v: &V) -> String { match v { V::N(n) => fmt(*n), V::S(s) => s.clone(), V::B(b) => if *b { "true".into() } else { "false".into() } } }
+fn truth(v: &V) -> bool { match v { V::N(n) => *n != 0.0 && !n.is_nan(), V::S(s) => !s.is_empty(), V::B(b) => *b } }
+fn is_s(v: &V) -> bool { matches!(v, V::S(_)) }
+fn add(a: &V, b: &V) -> V { if is_s(a) || is_s(b) { V::S(b_str_s(a) + &b_str_s(b)) } else { V::N(num(a) + num(b)) } }
+fn cat(a: &V, b: &V) -> V { V::S(b_str_s(a) + &b_str_s(b)) }
+fn sub(a: &V, b: &V) -> V { V::N(num(a) - num(b)) }
+fn mul(a: &V, b: &V) -> V { V::N(num(a) * num(b)) }
+fn div(a: &V, b: &V) -> V { V::N(num(a) / num(b)) }
+fn rem(a: &V, b: &V) -> V { V::N(num(a) % num(b)) }
+fn neg(a: &V) -> V { V::N(-num(a)) }
+fn not_(a: &V) -> V { V::B(!truth(a)) }
+fn and_(a: &V, b: &V) -> V { V::B(truth(a) && truth(b)) }
+fn or_(a: &V, b: &V) -> V { V::B(truth(a) || truth(b)) }
+fn order(a: &V, b: &V) -> std::cmp::Ordering { if is_s(a) && is_s(b) { b_str_s(a).cmp(&b_str_s(b)) } else { num(a).partial_cmp(&num(b)).unwrap_or(std::cmp::Ordering::Less) } }
+fn eq(a: &V, b: &V) -> V { V::B(order(a, b).is_eq()) }
+fn ne(a: &V, b: &V) -> V { V::B(!order(a, b).is_eq()) }
+fn lt(a: &V, b: &V) -> V { V::B(order(a, b).is_lt()) }
+fn le(a: &V, b: &V) -> V { V::B(order(a, b).is_le()) }
+fn gt(a: &V, b: &V) -> V { V::B(order(a, b).is_gt()) }
+fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
+#[allow(dead_code)] fn b_len(a: &V) -> V { V::N(b_str_s(a).chars().count() as f64) }
+#[allow(dead_code)] fn b_upper(a: &V) -> V { V::S(b_str_s(a).to_uppercase()) }
+#[allow(dead_code)] fn b_lower(a: &V) -> V { V::S(b_str_s(a).to_lowercase()) }
+#[allow(dead_code)] fn b_trim(a: &V) -> V { V::S(b_str_s(a).trim().to_string()) }
+#[allow(dead_code)] fn b_str(a: &V) -> V { V::S(b_str_s(a)) }
+#[allow(dead_code)] fn b_num(a: &V) -> V { V::N(num(a)) }
+#[allow(dead_code)] fn b_floor(a: &V) -> V { V::N(num(a).floor()) }
+#[allow(dead_code)] fn b_trunc(a: &V) -> V { V::N(num(a).trunc()) }
+#[allow(dead_code)] fn b_abs(a: &V) -> V { V::N(num(a).abs()) }
+#[allow(dead_code)] fn b_sqrt(a: &V) -> V { V::N(num(a).sqrt()) }
+fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
+fn rset(rec: &mut Rec, k: &str, v: V) { rec.insert(k.to_string(), v); }
+fn dump(rec: &Rec) { println!("--- record"); for (k, v) in rec { println!("{}={}", k, b_str_s(v)); } }
+"#;
+
+const PY_RT: &str = r#"# RKintone script_conv で変換 / converted by RKintone script_conv
+import math
+
+
+def fmt(n):
+    if n == n and n not in (math.inf, -math.inf) and n == int(n) and abs(n) < 1e15:
+        return str(int(n))
+    return repr(float(n))
+
+
+def num(v):
+    if isinstance(v, bool):
+        return 1.0 if v else 0.0
+    if isinstance(v, str):
+        t = v.strip()
+        if t == "":
+            return 0.0
+        try:
+            return float(t)
+        except ValueError:
+            return math.nan
+    return float(v)
+
+
+def b_str_s(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return v
+    return fmt(v)
+
+
+def truth(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        return v != ""
+    return v != 0 and v == v
+
+
+def add(a, b):
+    if isinstance(a, str) or isinstance(b, str):
+        return b_str_s(a) + b_str_s(b)
+    return num(a) + num(b)
+
+
+def cat(a, b): return b_str_s(a) + b_str_s(b)
+def sub(a, b): return num(a) - num(b)
+def mul(a, b): return num(a) * num(b)
+
+
+def div(a, b):
+    x, y = num(a), num(b)
+    if y == 0:
+        return math.nan if x == 0 or x != x else math.copysign(math.inf, x)
+    return x / y
+
+
+def rem(a, b):
+    x, y = num(a), num(b)
+    return math.nan if y == 0 else math.fmod(x, y)
+
+
+def neg(a): return -num(a)
+def not_(a): return not truth(a)
+def and_(a, b): return truth(a) and truth(b)
+def or_(a, b): return truth(a) or truth(b)
+
+
+def order(a, b):
+    if isinstance(a, str) and isinstance(b, str):
+        return (a > b) - (a < b)
+    x, y = num(a), num(b)
+    return 0 if x == y else (1 if x > y else -1)
+
+
+def eq(a, b): return order(a, b) == 0
+def ne(a, b): return order(a, b) != 0
+def lt(a, b): return order(a, b) < 0
+def le(a, b): return order(a, b) <= 0
+def gt(a, b): return order(a, b) > 0
+def ge(a, b): return order(a, b) >= 0
+def b_len(a): return float(len(b_str_s(a)))
+def b_upper(a): return b_str_s(a).upper()
+def b_lower(a): return b_str_s(a).lower()
+def b_trim(a): return b_str_s(a).strip()
+def b_str(a): return b_str_s(a)
+def b_num(a): return num(a)
+def b_floor(a): return float(math.floor(num(a)))
+def b_trunc(a): return float(math.trunc(num(a)))
+def b_abs(a): return abs(num(a))
+def b_sqrt(a): return math.sqrt(num(a))
+def rget(rec, k): return rec.get(k, "")
+def rset(rec, k, v): rec[k] = v
+
+
+def dump(rec):
+    print("--- record")
+    for k in sorted(rec):
+        print(k + "=" + b_str_s(rec[k]))
+"#;
+
+const MOJO_RT: &str = r#"# RKintone script_conv で変換 / converted by RKintone script_conv
+from std.collections import Dict
+
+
+@fieldwise_init
+struct V(Copyable, Movable, ImplicitlyCopyable):
+    var k: Int  # 0 = 数 / number, 1 = 文字 / string, 2 = 真偽 / boolean
+    var n: Float64
+    var s: String
+
+
+def vn(n: Float64) -> V:
+    return V(0, n, String(""))
+
+
+def vs(s: String) -> V:
+    return V(1, 0.0, s)
+
+
+def vb(b: Bool) -> V:
+    return V(2, 1.0 if b else 0.0, String(""))
+
+
+def fmt(n: Float64) -> String:
+    if n == n and abs(n) < 1e15 and n == Float64(Int(n)):
+        return String(Int(n))
+    return String(n)
+
+
+def num(v: V) -> Float64:
+    if v.k != 1:
+        return v.n
+    var t = String(v.s.strip())
+    if t == "":
+        return 0.0
+    try:
+        return atof(t)
+    except:
+        return Float64.MAX * 0.0 / 0.0
+
+
+def b_str_s(v: V) -> String:
+    if v.k == 1:
+        return v.s
+    if v.k == 2:
+        return String("true") if v.n != 0.0 else String("false")
+    return fmt(v.n)
+
+
+def truth(v: V) -> Bool:
+    if v.k == 1:
+        return v.s != ""
+    return v.n != 0.0 and v.n == v.n
+
+
+def add(a: V, b: V) -> V:
+    if a.k == 1 or b.k == 1:
+        return vs(b_str_s(a) + b_str_s(b))
+    return vn(num(a) + num(b))
+
+
+def cat(a: V, b: V) -> V:
+    return vs(b_str_s(a) + b_str_s(b))
+
+
+def sub(a: V, b: V) -> V:
+    return vn(num(a) - num(b))
+
+
+def mul(a: V, b: V) -> V:
+    return vn(num(a) * num(b))
+
+
+def div(a: V, b: V) -> V:
+    return vn(num(a) / num(b))
+
+
+def rem(a: V, b: V) -> V:
+    var x = num(a)
+    var y = num(b)
+    return vn(x - y * Float64(Int(x / y)))
+
+
+def neg(a: V) -> V:
+    return vn(-num(a))
+
+
+def not_(a: V) -> V:
+    return vb(not truth(a))
+
+
+def and_(a: V, b: V) -> V:
+    return vb(truth(a) and truth(b))
+
+
+def or_(a: V, b: V) -> V:
+    return vb(truth(a) or truth(b))
+
+
+def order(a: V, b: V) -> Int:
+    if a.k == 1 and b.k == 1:
+        if a.s == b.s:
+            return 0
+        return 1 if a.s > b.s else -1
+    var x = num(a)
+    var y = num(b)
+    if x == y:
+        return 0
+    return 1 if x > y else -1
+
+
+def eq(a: V, b: V) -> V:
+    return vb(order(a, b) == 0)
+
+
+def ne(a: V, b: V) -> V:
+    return vb(order(a, b) != 0)
+
+
+def lt(a: V, b: V) -> V:
+    return vb(order(a, b) < 0)
+
+
+def le(a: V, b: V) -> V:
+    return vb(order(a, b) <= 0)
+
+
+def gt(a: V, b: V) -> V:
+    return vb(order(a, b) > 0)
+
+
+def ge(a: V, b: V) -> V:
+    return vb(order(a, b) >= 0)
+
+
+def b_len(a: V) -> V:
+    return vn(Float64(len(b_str_s(a).codepoints())))
+
+
+def b_upper(a: V) -> V:
+    return vs(b_str_s(a).upper())
+
+
+def b_lower(a: V) -> V:
+    return vs(b_str_s(a).lower())
+
+
+def b_trim(a: V) -> V:
+    return vs(String(b_str_s(a).strip()))
+
+
+def b_str(a: V) -> V:
+    return vs(b_str_s(a))
+
+
+def b_num(a: V) -> V:
+    return vn(num(a))
+
+
+def b_floor(a: V) -> V:
+    var x = num(a)
+    var t = Float64(Int(x))
+    return vn(t - 1.0 if t > x else t)
+
+
+def b_trunc(a: V) -> V:
+    return vn(Float64(Int(num(a))))
+
+
+def b_abs(a: V) -> V:
+    return vn(abs(num(a)))
+
+
+def b_sqrt(a: V) -> V:
+    var x = num(a)
+    var g = x / 2.0 + 0.5
+    for _ in range(60):
+        g = (g + x / g) / 2.0
+    return vn(g)
+
+
+def rget(rec: Dict[String, V], k: String) raises -> V:
+    if k in rec:
+        return rec[k]
+    return vs(String(""))
+
+
+def rset(mut rec: Dict[String, V], k: String, v: V):
+    rec[k] = v
+
+
+def dump(rec: Dict[String, V]) raises:
+    print("--- record")
+    var ks = List[String]()
+    for k in rec.keys():
+        ks.append(String(k))
+    sort(ks)
+    for i in range(len(ks)):
+        print(ks[i] + "=" + b_str_s(rec[ks[i]]))
+"#;

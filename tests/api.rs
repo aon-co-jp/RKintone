@@ -584,3 +584,24 @@ fn the_storage_name_chooses_json_and_refuses_the_rest_loudly() {
     assert!(Store::open_named("nope", dir.join("d.json")).err().unwrap().contains("unknown"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn scripts_convert_and_run_is_off_by_default() {
+    let path = std::env::temp_dir().join(format!("rkintone-test-scripts-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let app = router(Config { users: Default::default(), store: Store::open(path.clone()).unwrap(), token: None, read_token: None });
+    let (status, body) = call(&app, "Scripts/Convert", json!({ "from": "vba", "to": "python", "source": "Sub A()
+  Debug.Print 1 + 2
+End Sub
+" })).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body["code"].as_str().unwrap().contains("def u_a(rec):"));
+    let (status, _) = call(&app, "Scripts/Convert", json!({ "from": "cobol", "to": "python", "source": "" })).await;
+    assert_eq!(status, 400);
+    if std::env::var("RKINTONE_SCRIPTS").is_err() {
+        let (status, body) = call(&app, "Scripts/Run", json!({ "lang": "python", "code": "print(1)" })).await;
+        assert_eq!(status, 400, "{body}");
+        assert_eq!(body["code"], "failed_precondition");
+    }
+    let _ = std::fs::remove_file(&path);
+}
