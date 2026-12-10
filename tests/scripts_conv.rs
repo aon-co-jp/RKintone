@@ -123,3 +123,17 @@ fn on_error_goto_is_converted_and_unsupported_forms_are_refused() {
     let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
     assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nd=bad\nn=13\nprice=21\n", "{}", out.stderr);
 }
+
+#[test]
+fn exit_for_and_break_leave_only_the_loop() {
+    let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"price":21}"#).unwrap();
+    assert!(convert("vba", "Sub A()\n  Exit For\nEnd Sub\n", Lang::Python, None, &rec).is_err());
+    assert!(convert("kintone-js", "kintone.events.on('x', function (event) {\n  break;\n  return event;\n});\n", Lang::Python, None, &rec).is_err());
+    let src = "Sub A()\n  Dim i As Integer, s As String\n  For i = 1 To 9\n    If i = 3 Then\n      Exit For\n    End If\n    s = s & i\n  Next i\n  rs!s = s & \"/\" & i\nEnd Sub\n";
+    let code = convert("vba", src, Lang::Python, None, &rec).unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nprice=21\ns=12/3\n", "{}", out.stderr);
+}

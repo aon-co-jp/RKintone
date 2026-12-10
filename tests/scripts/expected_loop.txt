@@ -1,0 +1,9 @@
+for=123 i=4
+do=5
+--- record
+label=123
+name=widget
+price=1200
+qty=9
+tax=4
+total=5

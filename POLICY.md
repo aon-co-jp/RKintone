@@ -1050,3 +1050,21 @@
 - Not supported (errors): `On Error Resume Next`, `On Error GoTo 0`, `Resume` / `Resume Next`, `On Error` nested or inside If or loops, more than one per procedure. Division by zero does not raise (still infinity or NaN; VBA raises error 11).
 - Measured: `verify.sh` gained `onerror.bas` (an `Err.Raise` in a function and a caught out-of-range index); Python, Rust and Mojo match the expectation derived from VBA semantics (**15/15** overall). All `cargo test` pass (13, 25, scripts_conv 6 with a new On Error test). An unprotected error makes Rust print `error: 9|Subscript out of range` and exit 101. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Next: `On Error Resume Next`, `Exit For` / `Exit Do` (currently treated as leaving the procedure), JS try/catch. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-10 Exit For・Exit Do・break と、見つけた不具合の修正 / Exit For, Exit Do, break, and bugs found
+
+**日本語**
+- 修正: VBA の `Exit For`・`Exit Do` が手続きごと抜けていた(前からの不具合)。ループだけを抜けるようにした。JS の `break` も受け付ける。ループの外の `Exit For`・`break` は誤りにする。
+- 不具合の修正(実測で見つけた): `Dim s As String` が 0 で始まり、`s & 1` が `"01"` になっていた。VBA と同じく空の文字で始める。Mojo で真偽の値が `vb(true)`(Mojo では `True`)となり、`Do While True` が動かなかった。JS の `for (i = 1; …)`(let・var なし)を受け付ける。
+- 調査(出典と採否): Microsoft Learn「Err object」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/err-object)と「On Error statement」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/on-error-statement)。採用: Err は手続きの終わりで消えることと、`On Error Resume Next` は呼んだ先の手続きでは効かないこと(次の Resume Next の設計に使う)。採用せず: `Exit For`・`Exit Do` が Err を消すかどうかは書かれていないので、消さない形のまま。GitHub で `vba transpiler python` を検索したが、該当するリポジトリは無かった(外部のコードは使っていない)。
+- 実測: `verify.sh` に `loop.bas`・`loop.js` を加え、全体で **21/21 一致**(node の元の JS と、VBA・JS から変換した Python・Rust・Mojo)。`cargo test` 全件成功(13・25・scripts_conv 7)。
+- 制限: ループの中の `Dim x As String` は回るたびに空に戻る(VBA では戻らない)。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-11 13:00。次は `On Error Resume Next`、JS の try/catch、`Select Case`。区切りごとに Web・GitHub で調べ、出典と採否を PORTING に日英で記録。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- Fixed: VBA `Exit For` and `Exit Do` used to leave the whole procedure (an older bug); they now leave only the loop. JS `break` is accepted. `Exit For` or `break` outside a loop is an error.
+- Bugs found while measuring and fixed: `Dim s As String` started as 0, so `s & 1` gave `"01"`; it now starts as "" as in VBA. Mojo booleans were emitted as `vb(true)` (Mojo needs `True`), so `Do While True` failed. JS `for (i = 1; …)` without let or var is accepted.
+- Research (sources and decisions): Microsoft Learn "Err object" (https://learn.microsoft.com/office/vba/language/reference/user-interface-help/err-object) and "On Error statement" (https://learn.microsoft.com/office/vba/language/reference/user-interface-help/on-error-statement). Adopted: Err is cleared at the end of a procedure, and `On Error Resume Next` does not apply inside called procedures (for the coming Resume Next design). Not adopted: the pages do not say whether `Exit For` or `Exit Do` clears Err, so Err is left unchanged. A GitHub search for `vba transpiler python` found no matching repository (no outside code used).
+- Measured: `verify.sh` gained `loop.bas` and `loop.js`; **21/21 match** overall (the original JS under node and Python, Rust and Mojo converted from VBA and JS). All `cargo test` pass (13, 25, scripts_conv 7).
+- Limit: `Dim x As String` inside a loop is reset to "" on every pass (VBA does not reset it).
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 13:00. Next: `On Error Resume Next`, JS try/catch, `Select Case`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
