@@ -87,3 +87,18 @@ fn vba_with_block_reads_and_writes_the_record() {
     let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
     assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nnote=ok\nprice=21\ntotal=42\n", "{}", out.stderr);
 }
+
+#[test]
+fn arrays_convert_and_check_bounds() {
+    let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"price":21}"#).unwrap();
+    // ReDim Preserve と配列の丸ごとの受け渡しは断る / refused forms
+    assert!(convert("vba", "Sub A()\n  Dim a(3)\n  ReDim Preserve a(5)\nEnd Sub\n", Lang::Python, None, &rec).is_err());
+    assert!(convert("kintone-js", "kintone.events.on('x', function (event) {\n  const a = [1];\n  const b = a;\n  return event;\n});\n", Lang::Python, None, &rec).is_err());
+    let src = "Sub A()\n  Dim a(1 To 2)\n  a(2) = rs!price\n  rs!total = a(2) * UBound(a)\n  a(3) = 1\nEnd Sub\n";
+    let code = convert("vba", src, Lang::Python, None, &rec).unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert!(out.stderr.contains("out of range"), "{}", out.stderr);
+}

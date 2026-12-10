@@ -18,6 +18,10 @@ pub enum E {
     Not(Box<E>),
     Neg(Box<E>),
     Call(String, Vec<E>),
+    /// 配列の要素 / array element
+    Index(String, Box<E>),
+    /// 配列の要素の数 / array length
+    Len(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +34,12 @@ pub enum S {
     While(E, Vec<S>),
     Call(String, Vec<E>),
     Return(Option<E>),
+    /// 配列を作り直す(要素の数・初期値)/ (re)create an array with a count and fill value
+    ArrDim(String, E, E),
+    /// 配列を値の並びで作る / create an array from a list
+    ArrLit(String, Vec<E>),
+    ArrSet(String, E, E),
+    Push(String, E),
 }
 
 #[derive(Clone, Debug)]
@@ -173,6 +183,8 @@ struct P {
     rec_vars: BTreeSet<String>,
     /// VBA の With rs / With Me の中か
     in_with: bool,
+    /// いまの関数の配列の名前 → VBA の下限 / arrays in the current function -> VBA lower bound
+    arrays: BTreeMap<String, f64>,
 }
 
 impl P {
@@ -399,6 +411,18 @@ impl P {
         if lower == "me" && self.eat_op(".") {
             return Ok(E::Field(self.ident()?));
         }
+        if (lower == "ubound" || lower == "lbound") && self.eat_op("(") {
+            let a = self.ident()?.to_ascii_lowercase();
+            self.want_op(")")?;
+            let lo = *self.arrays.get(&a).ok_or_else(|| err(line, format!("`{a}` is not an array")))?;
+            return Ok(if lower == "lbound" { E::Num(lo) } else { E::Bin("-", Box::new(E::Len(a)), Box::new(E::Num(1.0))) });
+        }
+        if self.arrays.contains_key(&lower) {
+            self.want_op("(")?;
+            let k = self.expr()?;
+            self.want_op(")")?;
+            return Ok(E::Index(lower, Box::new(k)));
+        }
         if self.is_op("(") {
             self.i += 1;
             let args = self.args()?;
@@ -445,6 +469,19 @@ impl P {
         }
         if let Some(code) = self.js_field(&id)? {
             return Ok(E::Field(code));
+        }
+        let lower = id.to_ascii_lowercase();
+        if self.arrays.contains_key(&lower) {
+            if self.eat_op("[") {
+                let k = self.expr()?;
+                self.want_op("]")?;
+                return Ok(E::Index(lower, Box::new(k)));
+            }
+            if self.is_op(".") && matches!(self.t.get(self.i + 1), Some((T::Id(x), _)) if x == "length") {
+                self.i += 2;
+                return Ok(E::Len(lower));
+            }
+            return Err(err(line, format!("use `{id}[i]` or `{id}.length` (whole arrays cannot be passed or copied)")));
         }
         if id == "Math" && self.eat_op(".") {
             let f = self.ident()?;
@@ -543,6 +580,21 @@ impl P {
             let mut first = None;
             loop {
                 let name = self.ident()?.to_ascii_lowercase();
+                if !is_const && self.eat_op("(") {
+                    // Dim a(n) / Dim a(l To u) [As 型]
+                    let (lo, hi) = self.vba_bounds(line)?;
+                    let fill = self.vba_fill()?;
+                    self.arrays.insert(name.clone(), lo);
+                    let s = S::ArrDim(name, E::Num(hi + 1.0), fill);
+                    if first.is_some() {
+                        return Err(err(line, "declare an array on its own Dim line"));
+                    }
+                    first = Some(s);
+                    if !self.eat_op(",") {
+                        break;
+                    }
+                    continue;
+                }
                 if self.eat_kw("As") {
                     self.eat_kw("New");
                     self.ident()?;
@@ -557,6 +609,18 @@ impl P {
             }
             self.end_stmt()?;
             return Ok(first);
+        }
+        if self.eat_kw("ReDim") {
+            if self.eat_kw("Preserve") {
+                return Err(err(line, "ReDim Preserve is not supported"));
+            }
+            let name = self.ident()?.to_ascii_lowercase();
+            self.want_op("(")?;
+            let (lo, hi) = self.vba_bounds(line)?;
+            let fill = self.vba_fill()?;
+            self.arrays.insert(name.clone(), lo);
+            self.end_stmt()?;
+            return Ok(Some(S::ArrDim(name, E::Num(hi + 1.0), fill)));
         }
         if self.eat_kw("With") {
             // レコードを指す With だけ(rs・Me などの名前)。入れ子は不可。
@@ -663,6 +727,7 @@ impl P {
             return Ok(Some(match target {
                 E::Var(v) => S::Assign(v, value),
                 E::Field(c) => S::SetField(c, value),
+                E::Index(a, k) => S::ArrSet(a, *k, value),
                 _ => return Err(err(line, "cannot assign to this")),
             }));
         }
@@ -685,6 +750,27 @@ impl P {
         };
         self.end_stmt()?;
         Ok(Some(call))
+    }
+
+    /// `n)` か `l To u)` を読む(定数だけ)/ read constant bounds
+    fn vba_bounds(&mut self, line: usize) -> Result<(f64, f64), String> {
+        let a = const_num(&self.expr()?).ok_or_else(|| err(line, "array bounds must be constant numbers"))?;
+        let (lo, hi) = if self.eat_kw("To") { (a, const_num(&self.expr()?).ok_or_else(|| err(line, "array bounds must be constant numbers"))?) } else { (0.0, a) };
+        self.want_op(")")?;
+        if lo < 0.0 || hi < lo || hi > 100_000.0 || lo.fract() != 0.0 || hi.fract() != 0.0 {
+            return Err(err(line, "array bounds must be whole numbers with 0 <= lower <= upper <= 100000"));
+        }
+        Ok((lo, hi))
+    }
+    /// `As String` なら "" を、それ以外は 0 を初期値にする
+    fn vba_fill(&mut self) -> Result<E, String> {
+        if self.eat_kw("As") {
+            let t = self.ident()?;
+            if t.eq_ignore_ascii_case("String") {
+                return Ok(E::Str(String::new()));
+            }
+        }
+        Ok(E::Num(0.0))
     }
 
     fn vba_if(&mut self) -> Result<S, String> {
@@ -768,6 +854,7 @@ impl P {
             }
             self.end_stmt()?;
             self.current = returns.then(|| name.to_ascii_lowercase());
+            self.arrays.clear();
             let mut body = self.vba_block(&["End Sub", "End Function"])?;
             self.i += 2;
             self.current = None;
@@ -810,6 +897,7 @@ impl P {
         let make = |v: E| match &target {
             E::Var(n) => Ok(S::Assign(n.clone(), v)),
             E::Field(c) => Ok(S::SetField(c.clone(), v)),
+            E::Index(a, k) => Ok(S::ArrSet(a.clone(), (**k).clone(), v)),
             _ => Err(err(line, "cannot assign to this")),
         };
         for (src, op) in [("+=", "+"), ("-=", "-"), ("*=", "*"), ("/=", "/")] {
@@ -840,6 +928,27 @@ impl P {
                     self.rec_vars.insert(name);
                     self.end_stmt()?;
                     return Ok(None);
+                }
+                if self.eat_op("[") {
+                    // const a = [1, 2, 3];
+                    let mut items = Vec::new();
+                    loop {
+                        self.skip_nl();
+                        if self.eat_op("]") {
+                            break;
+                        }
+                        items.push(self.expr()?);
+                        self.skip_nl();
+                        if !self.eat_op(",") {
+                            self.skip_nl();
+                            self.want_op("]")?;
+                            break;
+                        }
+                    }
+                    let lower = name.to_ascii_lowercase();
+                    self.arrays.insert(lower.clone(), 0.0);
+                    self.end_stmt()?;
+                    return Ok(Some(S::ArrLit(lower, items)));
                 }
                 let v = self.expr()?;
                 self.end_stmt()?;
@@ -951,6 +1060,23 @@ impl P {
             self.end_stmt()?;
             return Ok(Some(s));
         }
+        let lower = id.to_ascii_lowercase();
+        if self.arrays.contains_key(&lower) {
+            if self.is_op(".") && matches!(self.t.get(self.i + 1), Some((T::Id(x), _)) if x == "push") {
+                self.i += 2;
+                self.want_op("(")?;
+                let v = self.expr()?;
+                self.want_op(")")?;
+                self.end_stmt()?;
+                return Ok(Some(S::Push(lower, v)));
+            }
+            self.want_op("[")?;
+            let k = self.expr()?;
+            self.want_op("]")?;
+            let s = self.js_assign_tail(E::Index(lower, Box::new(k)), line)?;
+            self.end_stmt()?;
+            return Ok(Some(s));
+        }
         if self.eat_op("(") {
             let name = self.funcs.get(&id.to_ascii_lowercase()).cloned().ok_or_else(|| err(line, format!("unknown function `{id}`")))?;
             let args = self.args()?;
@@ -969,6 +1095,7 @@ impl P {
             params.push(self.ident()?.to_ascii_lowercase());
             self.eat_op(",");
         }
+        self.arrays.clear();
         let body = self.js_block()?;
         let returns = contains_value_return(&body);
         Ok(F { name, params, body, returns })
@@ -1052,6 +1179,7 @@ impl P {
                     self.want_op(")")?;
                     self.want_op("=")?;
                     self.want_op(">")?;
+                    self.arrays.clear();
                     let body = self.js_block()?;
                     F { name: String::new(), params: vec![p], body, returns: false }
                 } else {
@@ -1101,13 +1229,13 @@ fn const_num(e: &E) -> Option<f64> {
 
 /// ACCESS VBA を読む。`entry` は最初に動かす Sub(省略時は引数のない最初の Sub)。
 pub fn parse_vba(src: &str, entry: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false };
+    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new() };
     p.vba_program(entry)
 }
 
 /// Kintone の JavaScript カスタマイズを読む。`event` は動かすイベント名(省略時は最初の handler)。
 pub fn parse_js(src: &str, event: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false };
+    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false, arrays: BTreeMap::new() };
     p.js_program(event)
 }
 
@@ -1156,6 +1284,28 @@ fn locals(f: &F) -> BTreeSet<String> {
     for p in &f.params {
         out.remove(p);
     }
+    out
+}
+
+fn arrays_of(f: &F) -> BTreeSet<String> {
+    fn walk(b: &[S], out: &mut BTreeSet<String>) {
+        for s in b {
+            match s {
+                S::ArrDim(a, _, _) | S::ArrLit(a, _) => {
+                    out.insert(a.clone());
+                }
+                S::For { body, .. } => walk(body, out),
+                S::If(arms, e) => {
+                    arms.iter().for_each(|(_, b)| walk(b, out));
+                    walk(e, out);
+                }
+                S::While(_, b) => walk(b, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(&f.body, &mut out);
     out
 }
 
@@ -1220,9 +1370,15 @@ impl Em {
                 Lang::Rust => format!("{}.clone()", ident(v)),
                 _ => ident(v),
             },
-            E::Field(c) => match l {
-                Lang::Rust => format!("rget(rec, {})", quote(c)),
-                _ => format!("rget(rec, {})", quote(c)),
+            E::Field(c) => format!("rget(rec, {})", quote(c)),
+            E::Index(a, k) => match l {
+                Lang::Rust => format!("aget(&{}, &{})", ident(a), self.e(k)),
+                _ => format!("aget({}, {})", ident(a), self.e(k)),
+            },
+            E::Len(a) => match l {
+                Lang::Rust => format!("vn({}.len() as f64)", ident(a)),
+                Lang::Python => format!("float(len({}))", ident(a)),
+                Lang::Mojo => format!("vn(Float64(len({})))", ident(a)),
             },
             E::Bin(op, a, b) => {
                 let f = match *op {
@@ -1371,6 +1527,31 @@ impl Em {
                     self.line(d + 1, &format!("{v} = add({v}, {vn_})"));
                 }
             }
+            S::ArrDim(a, n, fill) => {
+                let t = if rust { format!("{} = arr_new(&{}, &{});", ident(a), self.e(n), self.e(fill)) } else { format!("{} = arr_new({}, {})", ident(a), self.e(n), self.e(fill)) };
+                self.line(d, &t);
+            }
+            S::ArrLit(a, items) => {
+                let xs: Vec<String> = items.iter().map(|x| self.e(x)).collect();
+                match self.lang {
+                    Lang::Rust => self.line(d, &format!("{} = vec![{}];", ident(a), xs.join(", "))),
+                    Lang::Python => self.line(d, &format!("{} = [{}]", ident(a), xs.join(", "))),
+                    Lang::Mojo => {
+                        self.line(d, &format!("{} = List[V]()", ident(a)));
+                        for x in xs {
+                            self.line(d, &format!("{}.append({x})", ident(a)));
+                        }
+                    }
+                }
+            }
+            S::ArrSet(a, k, v) => {
+                let t = if rust { format!("{{ let k = {}; let v = {}; aset(&mut {}, &k, v); }}", self.e(k), self.e(v), ident(a)) } else { format!("aset({}, {}, {})", ident(a), self.e(k), self.e(v)) };
+                self.line(d, &t);
+            }
+            S::Push(a, v) => {
+                let t = if rust { format!("{{ let v = {}; {}.push(v); }}", self.e(v), ident(a)) } else { format!("{}.append({})", ident(a), self.e(v)) };
+                self.line(d, &t);
+            }
             S::While(c, b) => {
                 if rust {
                     self.line(d, &format!("while {} {{", self.cond(c)));
@@ -1385,7 +1566,8 @@ impl Em {
     }
 
     fn func(&mut self, f: &F) {
-        let ls = locals(f);
+        let arrs = arrays_of(f);
+        let ls: BTreeSet<String> = locals(f).difference(&arrs).cloned().collect();
         let name = fname(&f.name);
         match self.lang {
             Lang::Rust => {
@@ -1396,6 +1578,9 @@ impl Em {
                 self.line(0, &format!("fn {name}({}){ret} {{", ps.join(", ")));
                 for v in &ls {
                     self.line(1, &format!("let mut {} = vn(0.0);", ident(v)));
+                }
+                for a in &arrs {
+                    self.line(1, &format!("let mut {}: Vec<V> = Vec::new();", ident(a)));
                 }
                 self.block(&f.body, 1, f);
                 if f.returns {
@@ -1411,6 +1596,9 @@ impl Em {
                 for v in &ls {
                     self.line(1, &format!("{} = 0.0", ident(v)));
                 }
+                for a in &arrs {
+                    self.line(1, &format!("{} = []", ident(a)));
+                }
                 self.block(&f.body, 1, f);
                 if f.returns && !matches!(f.body.last(), Some(S::Return(_))) {
                     self.line(1, "return 0.0");
@@ -1423,6 +1611,9 @@ impl Em {
                 self.line(0, &format!("def {name}({}) raises{ret}:", ps.join(", ")));
                 for v in &ls {
                     self.line(1, &format!("var {} = vn(0.0)", ident(v)));
+                }
+                for a in &arrs {
+                    self.line(1, &format!("var {} = List[V]()", ident(a)));
                 }
                 self.block(&f.body, 1, f);
                 if f.returns && !matches!(f.body.last(), Some(S::Return(_))) {
@@ -1554,6 +1745,10 @@ fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
 #[allow(dead_code)] fn b_sqrt(a: &V) -> V { V::N(num(a).sqrt()) }
 fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
 fn rset(rec: &mut Rec, k: &str, v: V) { rec.insert(k.to_string(), v); }
+#[allow(dead_code)] fn idx(a: &[V], k: &V) -> usize { let n = num(k); if !(n >= 0.0) || n.fract() != 0.0 || n >= a.len() as f64 { panic!("index {} out of range (0..{})", b_str_s(k), a.len()); } n as usize }
+#[allow(dead_code)] fn arr_new(n: &V, fill: &V) -> Vec<V> { vec![fill.clone(); num(n) as usize] }
+#[allow(dead_code)] fn aget(a: &[V], k: &V) -> V { a[idx(a, k)].clone() }
+#[allow(dead_code)] fn aset(a: &mut Vec<V>, k: &V, v: V) { let i = idx(a, k); a[i] = v; }
 fn dump(rec: &Rec) { println!("--- record"); for (k, v) in rec { println!("{}={}", k, b_str_s(v)); } }
 "#;
 
@@ -1651,6 +1846,18 @@ def b_abs(a): return abs(num(a))
 def b_sqrt(a): return math.sqrt(num(a))
 def rget(rec, k): return rec.get(k, "")
 def rset(rec, k, v): rec[k] = v
+
+
+def idx(a, k):
+    n = num(k)
+    if not (n >= 0) or n != int(n) or n >= len(a):
+        raise IndexError("index " + b_str_s(k) + " out of range (0.." + str(len(a)) + ")")
+    return int(n)
+
+
+def arr_new(n, fill): return [fill] * int(num(n))
+def aget(a, k): return a[idx(a, k)]
+def aset(a, k, v): a[idx(a, k)] = v
 
 
 def dump(rec):
@@ -1848,6 +2055,28 @@ def rget(rec: Dict[String, V], k: String) raises -> V:
 
 def rset(mut rec: Dict[String, V], k: String, v: V):
     rec[k] = v
+
+
+def idx(a: List[V], k: V) raises -> Int:
+    var n = num(k)
+    if not (n >= 0.0) or n != Float64(Int(n)) or n >= Float64(len(a)):
+        raise Error("index " + b_str_s(k) + " out of range (0.." + String(len(a)) + ")")
+    return Int(n)
+
+
+def arr_new(n: V, fill: V) -> List[V]:
+    var out = List[V]()
+    for _ in range(Int(num(n))):
+        out.append(fill)
+    return out^
+
+
+def aget(a: List[V], k: V) raises -> V:
+    return a[idx(a, k)]
+
+
+def aset(mut a: List[V], k: V, v: V) raises:
+    a[idx(a, k)] = v
 
 
 def dump(rec: Dict[String, V]) raises:
