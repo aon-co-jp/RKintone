@@ -13,6 +13,8 @@ pub mod kintone_views;
 pub mod media;
 pub mod package;
 pub mod process;
+pub mod script_conv;
+pub mod script_run;
 pub mod sheet;
 pub mod site;
 pub mod store;
@@ -343,6 +345,33 @@ struct ListRecords {
     limit: Option<usize>,
 }
 
+#[derive(Deserialize)]
+struct ConvertScript {
+    from: String,
+    to: String,
+    source: String,
+    #[serde(default)]
+    entry: Option<String>,
+    #[serde(default)]
+    record: Option<serde_json::Map<String, Value>>,
+}
+
+#[derive(Deserialize)]
+struct RunScript {
+    lang: String,
+    code: String,
+    #[serde(default)]
+    record: Option<Value>,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+    #[serde(default)]
+    memory_mb: Option<u64>,
+    #[serde(default)]
+    allow_files: bool,
+    #[serde(default)]
+    allow_network: bool,
+}
+
 fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     parse_up_to(body, IMPORT_LIMIT)
 }
@@ -632,6 +661,26 @@ fn dispatch(store: &Store, method: &str, body: &[u8], actor: Option<&str>) -> Re
             let (apps, _, _) = store.write(|d| d.import(package))?;
             Ok(json!({ "apps": apps, "notes": read.notes, "queries": read.queries.iter().map(|(n, s)| json!({ "name": n, "sql": s })).collect::<Vec<_>>(), "vba": read.vba.iter().map(|(n, s)| json!({ "name": n, "source": s })).collect::<Vec<_>>() }))
         }
+        "rkintone.Scripts/Convert" => {
+            let q: ConvertScript = parse(body)?;
+            let to = script_conv::Lang::parse(&q.to).ok_or_else(|| invalid("to must be rust, python, mojo or rmojo"))?;
+            let record = q.record.unwrap_or_default();
+            script_conv::convert(&q.from, &q.source, to, q.entry.as_deref(), &record).map(|code| json!({ "code": code })).map_err(invalid)
+        }
+        "rkintone.Scripts/Run" => {
+            if !script_run::enabled() {
+                return Err(Error { code: "failed_precondition", message: "scripts are disabled (set RKINTONE_SCRIPTS=1 on the server)".into() });
+            }
+            let q: RunScript = parse(body)?;
+            let lang = script_run::Lang::parse(&q.lang).ok_or_else(|| invalid("lang must be python, rust, mojo or rmojo"))?;
+            // ファイルとネットワークの許可は、サーバー側の RKINTONE_SCRIPTS_ALLOW にあるときだけ効く
+            let allowed = std::env::var("RKINTONE_SCRIPTS_ALLOW").unwrap_or_default();
+            let files = q.allow_files && allowed.split(',').any(|a| a.trim() == "files");
+            let net = q.allow_network && allowed.split(',').any(|a| a.trim() == "network");
+            let lim = script_run::Limits { timeout_ms: q.timeout_ms.unwrap_or(3000), memory_mb: q.memory_mb.unwrap_or(256) };
+            let record = q.record.unwrap_or(Value::Object(Default::default()));
+            script_run::run(lang, &q.code, &record, &lim, files, net).map(|o| json!(o)).map_err(invalid)
+        }
         "rkintone.Code/Generate" => {
             let q: generate::Request = parse(body)?;
             store.read(|d| d.generate(&q).map(|files| json!({ "files": files })))
@@ -669,7 +718,7 @@ fn respond(status: StatusCode, content_type: &'static str, body: String) -> Resp
 
 fn fail(e: Error) -> Response {
     let status = match e.code {
-        "invalid_argument" => StatusCode::BAD_REQUEST,
+        "invalid_argument" | "failed_precondition" => StatusCode::BAD_REQUEST,
         "unauthenticated" => StatusCode::UNAUTHORIZED,
         "permission_denied" => StatusCode::FORBIDDEN,
         "not_found" => StatusCode::NOT_FOUND,
@@ -681,7 +730,7 @@ fn fail(e: Error) -> Response {
     respond(status, "application/json", json!({ "code": e.code, "message": e.message }).to_string())
 }
 
-const READ_ONLY: [&str; 19] = ["rkintone.Database/Get", "rkintone.Session/Me", "rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
+const READ_ONLY: [&str; 20] = ["rkintone.Scripts/Convert", "rkintone.Database/Get", "rkintone.Session/Me", "rkintone.Sites/List", "rkintone.Sites/Get", "rkintone.Records/Summary", "rkintone.Kintone/Export", "rkintone.AppTemplates/List", "rkintone.Media/Read", "rkintone.Media/List", "rkintone.Code/Generate", "rkintone.Templates/List", "rkintone.Data/Export", "rkintone.Sheets/List", "rkintone.Sheets/Get", "rkintone.Apps/List", "rkintone.Apps/Get", "rkintone.Records/Get", "rkintone.Records/List", "rkintone.Records/Export"];
 
 /// 内容によって時間が変わらない比較。
 pub(crate) fn same(given: &str, token: &str) -> bool {

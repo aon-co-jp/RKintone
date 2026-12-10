@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# 変換前後の結果一致を実測する / measure that converted programs print the same as the original.
+# 使い方: bash tests/scripts/verify.sh  (cargo build 済み、node・python・rustc、WSL の mojo が要る)
+set -u
+cd "$(dirname "$0")"
+BIN=../../target/debug/rkintone
+MOJO=${RKINTONE_MOJO:-/home/norukia/fastapim-mojo/.venv/bin/mojo}
+OUT=$(mktemp -d)
+fail=0
+node run_js.js order.js "$(cat rec_js.json)" > "$OUT/js_original.txt"
+diff -q --strip-trailing-cr expected.txt "$OUT/js_original.txt" >/dev/null || { echo "DIFF original js"; fail=1; }
+for src in vba:order.bas:rec_vba.json kintone-js:order.js:rec_js.json; do
+  IFS=: read -r from file rec <<<"$src"
+  for to in python rust mojo; do
+    case $to in python) ext=py;; rust) ext=rs;; mojo) ext=mojo;; esac
+    "$BIN" convert-script "$from" "$to" "$file" "$rec" > "$OUT/$from.$ext" || { echo "CONVERT FAIL $from $to"; fail=1; continue; }
+    case $to in
+      python) python -I "$OUT/$from.$ext" > "$OUT/$from.$to.txt" 2>&1 ;;
+      rust) rustc --edition 2021 -o "$OUT/$from.exe" "$OUT/$from.$ext" 2>"$OUT/$from.rustc.txt" && "$OUT/$from.exe" > "$OUT/$from.$to.txt" 2>&1 ;;
+      mojo)
+        w=$(wslpath -a "$OUT" 2>/dev/null || true)
+        win=$(cygpath -w "$OUT/$from.$ext" 2>/dev/null || echo "$OUT/$from.$ext")
+        if command -v wsl >/dev/null; then
+          lp=$(wsl -e wslpath -a "$win" | tr -d '\r')
+          wsl -e bash -c "'$MOJO' run '$lp' 2>/dev/null" > "$OUT/$from.$to.txt"
+        else
+          "$MOJO" run "$OUT/$from.$ext" > "$OUT/$from.$to.txt" 2>/dev/null
+        fi ;;
+    esac
+    if diff -q --strip-trailing-cr expected.txt "$OUT/$from.$to.txt" >/dev/null; then echo "OK   $from -> $to"; else echo "DIFF $from -> $to ($OUT/$from.$to.txt)"; fail=1; fi
+  done
+done
+[ $fail = 0 ] && rm -rf "$OUT"
+exit $fail

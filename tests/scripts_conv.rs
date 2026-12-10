@@ -1,0 +1,78 @@
+//! VBA・Kintone JS → Python・Rust 変換の結果一致と、スクリプト実行の制限の試験。
+//! Mojo(WSL)は時間がかかるため tests/scripts/verify.sh で確かめる。
+use rkintone::script_conv::{convert, Lang};
+use rkintone::script_run;
+use std::path::PathBuf;
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/scripts")
+}
+
+fn record(name: &str) -> serde_json::Map<String, serde_json::Value> {
+    serde_json::from_str(&std::fs::read_to_string(dir().join(name)).unwrap()).unwrap()
+}
+
+fn expected() -> String {
+    std::fs::read_to_string(dir().join("expected.txt")).unwrap().replace("\r\n", "\n")
+}
+
+fn have(cmd: &str) -> bool {
+    std::process::Command::new(cmd).arg("--version").output().is_ok()
+}
+
+fn lim() -> script_run::Limits {
+    script_run::Limits { timeout_ms: 20_000, memory_mb: 512 }
+}
+
+#[test]
+fn converted_python_and_rust_match_original() {
+    let cases = [("vba", "order.bas", "rec_vba.json"), ("kintone-js", "order.js", "rec_js.json")];
+    for (from, file, rec) in cases {
+        let src = std::fs::read_to_string(dir().join(file)).unwrap();
+        for (to, lang) in [(Lang::Python, script_run::Lang::Python), (Lang::Rust, script_run::Lang::Rust)] {
+            let code = convert(from, &src, to, None, &record(rec)).unwrap();
+            let tool = if lang == script_run::Lang::Python { if cfg!(windows) { "python" } else { "python3" } } else { "rustc" };
+            if !have(tool) {
+                eprintln!("skip {from} -> {to:?}: {tool} not found");
+                continue;
+            }
+            let out = script_run::run(lang, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+            assert_eq!(out.stdout.replace("\r\n", "\n"), expected(), "{from} -> {to:?}: {}", out.stderr);
+        }
+        // Mojo は文字として出せることだけ確かめる
+        assert!(convert(from, &src, Lang::Mojo, None, &record(rec)).unwrap().contains("def main() raises:"));
+    }
+}
+
+#[test]
+fn unsupported_code_is_an_error_with_a_line() {
+    let e = convert("vba", "Sub A()\n  Set x = CreateObject(\"a\")\nEnd Sub\n", Lang::Python, None, &Default::default()).unwrap_err();
+    assert!(e.starts_with("line 2"), "{e}");
+    let e = convert("kintone-js", "kintone.events.on('a', function (event) {\n  fetch('x');\n});\n", Lang::Python, None, &Default::default()).unwrap_err();
+    assert!(e.contains("fetch"), "{e}");
+}
+
+#[test]
+fn sandbox_denies_files_network_and_long_runs() {
+    assert!(script_run::check_rust("fn main(){ let _ = std::fs::read(\"x\"); }").is_err());
+    assert!(script_run::check_rust("use std::net::TcpStream; fn main(){}").is_err());
+    assert!(script_run::check_rust("fn main(){ unsafe {} }").is_err());
+    assert!(script_run::check_rust("fn main(){ println!(\"{}\", 6*7); }").is_ok());
+    assert!(script_run::check_mojo("def main():\n    var f = open('/etc/passwd', 'r')\n").is_err());
+    assert!(script_run::check_mojo("from python import Python\n").is_err());
+    let py = if cfg!(windows) { "python" } else { "python3" };
+    if !have(py) {
+        return;
+    }
+    let short = script_run::Limits { timeout_ms: 5000, memory_mb: 256 };
+    let file = script_run::run(script_run::Lang::Python, "open('secret.txt', 'w').write('x')\n", &serde_json::json!({}), &short, false, false).unwrap();
+    assert!(file.stderr.contains("file access is disabled"), "{}", file.stderr);
+    let net = script_run::run(script_run::Lang::Python, "import socket\n", &serde_json::json!({}), &short, false, false).unwrap();
+    assert!(net.stderr.contains("disabled"), "{}", net.stderr);
+    let looped = script_run::run(script_run::Lang::Python, "while True:\n    pass\n", &serde_json::json!({}), &short, false, false).unwrap();
+    assert!(looped.timed_out);
+    let mem = script_run::run(script_run::Lang::Python, "x = bytearray(600 * 1024 * 1024)\nprint(len(x))\n", &serde_json::json!({}), &short, false, false).unwrap();
+    assert!(!mem.stdout.contains("629145600"), "memory limit not applied");
+    let ok = script_run::run(script_run::Lang::Python, "print(record['price'] * 2)\n", &serde_json::json!({"price": 21}), &lim(), false, false).unwrap();
+    assert_eq!(ok.stdout.trim(), "42", "{ok:?}");
+}

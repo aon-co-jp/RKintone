@@ -1,0 +1,9 @@
+discount applied
+total=11330
+--- record
+label=WIDGET-1;2;3;
+name=widget
+price=1200
+qty=9
+tax=1030
+total=11330
