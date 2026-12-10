@@ -171,6 +171,8 @@ struct P {
     current: Option<String>,
     /// JavaScript でレコードを指す変数の名前
     rec_vars: BTreeSet<String>,
+    /// VBA の With rs / With Me の中か
+    in_with: bool,
 }
 
 impl P {
@@ -369,6 +371,8 @@ impl P {
                 self.want_op(")")?;
                 Ok(e)
             }
+            // With rs ... .code ... End With
+            T::Op(o) if self.vba && (o == "." || o == "!") && self.in_with => Ok(E::Field(self.ident()?)),
             T::Op(o) if self.vba && o == "!" => Err(err(line, "unexpected `!`")),
             T::Id(id) => {
                 if self.vba {
@@ -554,6 +558,21 @@ impl P {
             self.end_stmt()?;
             return Ok(first);
         }
+        if self.eat_kw("With") {
+            // レコードを指す With だけ(rs・Me などの名前)。入れ子は不可。
+            self.ident()?;
+            self.end_stmt()?;
+            if self.in_with {
+                return Err(err(line, "nested With is not supported"));
+            }
+            self.in_with = true;
+            let body = self.vba_block(&["End With"]);
+            self.in_with = false;
+            let body = body?;
+            self.i += 2;
+            self.end_stmt()?;
+            return Ok(Some(S::If(vec![(E::Bool(true), body)], vec![])));
+        }
         if self.eat_kw("If") {
             return self.vba_if().map(Some);
         }
@@ -627,6 +646,12 @@ impl P {
         // rs.Edit / rs.Update は書き込みの区切りなので捨てる(書き込みは代入の時点で行う)
         if matches!(self.peek(), T::Id(_)) && matches!(self.t.get(self.i + 1), Some((T::Op(o), _)) if o == ".") && matches!(self.t.get(self.i + 2), Some((T::Id(m), _)) if ["edit", "update", "addnew"].contains(&m.to_ascii_lowercase().as_str())) {
             self.i += 3;
+            self.end_stmt()?;
+            return Ok(None);
+        }
+        // With の中の .Edit / .Update / .AddNew も捨てる
+        if self.in_with && self.is_op(".") && matches!(self.t.get(self.i + 1), Some((T::Id(m), _)) if ["edit", "update", "addnew"].contains(&m.to_ascii_lowercase().as_str())) {
+            self.i += 2;
             self.end_stmt()?;
             return Ok(None);
         }
@@ -1076,13 +1101,13 @@ fn const_num(e: &E) -> Option<f64> {
 
 /// ACCESS VBA を読む。`entry` は最初に動かす Sub(省略時は引数のない最初の Sub)。
 pub fn parse_vba(src: &str, entry: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new() };
+    let mut p = P { t: lex(src, true)?, i: 0, vba: true, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false };
     p.vba_program(entry)
 }
 
 /// Kintone の JavaScript カスタマイズを読む。`event` は動かすイベント名(省略時は最初の handler)。
 pub fn parse_js(src: &str, event: Option<&str>) -> Result<Program, String> {
-    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new() };
+    let mut p = P { t: lex(src, false)?, i: 0, vba: false, funcs: BTreeMap::new(), current: None, rec_vars: BTreeSet::new(), in_with: false };
     p.js_program(event)
 }
 

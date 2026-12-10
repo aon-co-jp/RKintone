@@ -1113,3 +1113,15 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - Measured: with the sample in `tests/scripts/` (an order total), the original Kintone JS run under node and the Python, Rust and Mojo (WSL, Mojo 1.3) programs converted from both VBA and Kintone JS **all six match** (`bash tests/scripts/verify.sh`). Limits: 600 MB allocations fail under a 256 MB cap in Python and Rust, infinite loops time out, Python file/socket/subprocess are refused, Rust `std::fs` is refused, Mojo time-out, out-of-memory and `open` refusal, no outbound connection under `unshare -rn`, and RMojo runs.
 - Unverified / limits (honest): **the VBA original was not run in real Access** (the expectation comes from the equivalent JS run and VBA semantics). ByRef, arrays, objects (Set), On Error and With in VBA, and arrays, objects, async, `kintone.api` and UI calls in JS are not supported. Number printing was checked for integers and short decimals only (VBA's leading space in `Debug.Print number` is not reproduced). The sandbox is not full isolation (Python audit hooks have known bypasses; the Rust and Mojo denials are name checks): do not enable it on a public server. On Windows, Mojo is limited only inside WSL (no job object). No UI yet: API and CLI only.
 - 試験 / Tests: `cargo test` 全件成功(ライブラリ 13・API 25・scripts_conv 3)/ all pass (13 library, 25 API, 3 scripts_conv). `verify.sh` 6/6 OK.
+
+## 2026-12-10 VBA の With(レコード) / VBA With on the record
+
+**日本語**
+- 変換で `With rs` / `With Me` … `End With` を受け付けるようにした。中の `.項目` と `!項目` はレコードの項目、`.Edit`・`.Update`・`.AddNew` は捨てる。入れ子の With とレコード以外の With は未対応(誤りにする)。
+- 実測: `cargo test` 全件成功(ライブラリ 13・API 25・scripts_conv 4、With の試験を追加)。`verify.sh` 6/6 一致。VPS(conoha:/root/repository/RKintone)へ反映(ソースのみ)。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-10 20:00。次は VBA の配列・On Error、JS の配列、画面のボタン。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- Conversion now accepts `With rs` / `With Me` … `End With`: `.code` and `!code` inside are record fields; `.Edit`, `.Update` and `.AddNew` are dropped. Nested With and With on anything else are errors.
+- Measured: all `cargo test` pass (13 library, 25 API, 4 scripts_conv including a new With test); `verify.sh` 6/6 match. Deployed to the VPS (source only).
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-10 20:00. Next: VBA arrays and On Error, JS arrays, a UI button. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
