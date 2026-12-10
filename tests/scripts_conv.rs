@@ -153,3 +153,22 @@ fn select_case_try_catch_and_resume_next() {
     let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
     assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nk=hit7\nprice=21\n", "{}", out.stderr);
 }
+
+#[test]
+fn string_functions_and_switch_edges() {
+    let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"name":"abcabc"}"#).unwrap();
+    let js = |body: &str| format!("kintone.events.on('x', function (event) {{\n  const record = event.record;\n{body}\n  return event;\n}});\n");
+    // 落ちる case と、引数の数の違いは断る / fall-through and wrong arity are refused
+    assert!(convert("kintone-js", &js("switch (1) {\n  case 1:\n    record.a.value = 1;\n  case 2:\n    record.a.value = 2;\n    break;\n}"), Lang::Python, None, &rec).is_err());
+    assert!(convert("vba", "Sub A()\n  rs!x = Mid(rs!name)\nEnd Sub\n", Lang::Python, None, &rec).is_err());
+    let src = js("  const s = record.name.value;\n  record.a.value = s.slice(-2, -1);\n  record.b.value = s.substring(4, 1);\n  record.c.value = s.replace('b', 'X');\n  record.d.value = s.indexOf('z');\n  switch (s.length) {\n    case 5:\n    case 6:\n      record.e.value = 'six';\n      break;\n    default:\n      record.e.value = 'other';\n  }");
+    let code = convert("kintone-js", &src, Lang::Python, None, &rec).unwrap();
+    let vba = convert("vba", "Sub A()\n  On Error GoTo H\n  rs!x = Left(rs!name, -1)\n  Exit Sub\nH:\n  rs!x = Err.Number\nEnd Sub\n", Lang::Python, None, &rec).unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\na=b\nb=bca\nc=aXcabc\nd=-1\ne=six\nname=abcabc\n", "{}", out.stderr);
+    let out = script_run::run(script_run::Lang::Python, &vba, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nname=abcabc\nx=5\n", "{}", out.stderr);
+}
