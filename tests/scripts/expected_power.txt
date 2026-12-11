@@ -1,0 +1,9 @@
+1024 0.5 -4 64
+-1 0 1
+--- record
+label=
+name=widget
+price=1200
+qty=9
+tax=-1
+total=4800

@@ -1222,3 +1222,21 @@
 - Measured: `verify.sh` gained `round.bas` and `parse.js`; **60/60 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
 - Limits: `Round` works on the binary value, so edges like `Round(2.675, 2)` may differ from VBA. `parseInt` with `0x` or radixes other than 10, and Math other than round (max, min, pow, ceil) are unsupported. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: JS Math.max, min, pow, ceil and VBA `^`, `Sgn`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-11 JS の Math.max・min・pow・ceil と VBA の ^・Sgn / Math.max, min, pow, ceil and VBA ^, Sgn
+
+**日本語**
+- JS: `Math.max(…)`・`Math.min(…)`(引数はいくつでも。引数なしは -Infinity / Infinity、NaN が1つでもあれば NaN)、`Math.pow(a, b)`(負の数の小数乗は NaN)、`Math.ceil`。
+- VBA: `a ^ b`(単項の `-` より先に計算し、左から結ぶ: `-2 ^ 2` → -4、`2 ^ 3 ^ 2` → 64、`2 ^ -1` → 0.5)と `Sgn`(1・0・-1)。
+- 調査(出典と採否): Microsoft Learn「Operator precedence」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/operator-precedence)と「^ operator」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/carrot-operator)。採用: `^` は否定(`-`)より優先、複数の `^` は左から。LibreOffice の Basic では `-` が先になる不具合報告があるので、Access の VBA の順を採った。MDN の Math.max・min(引数なしと NaN)に従った。外部のコードとパッケージは使っていない。
+- 実測: `verify.sh` に `mathx.js`・`power.bas` を加え、全体で **66/66 一致**(node の元の JS を含む)。`cargo test` 全件成功(13・25・scripts_conv 10)。
+- 気づいた制限: VBA は Double を有効数字15桁で表示する(`1200 * 1.1 ^ 2` は `1452`)が、変換先は最短の正確な表記(`1452.0000000000005`)で出す。割り切れない小数の表示は VBA と違う。VBA の負の数の小数乗(誤り 5)は NaN になる。`**`(JS)は未対応。本物の Access では動かしていない。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-11 19:00。次は VBA の Double の15桁表示、JS の `**` と `Math.sign`・`Math.min`/`max` 以外の残り。区切りごとに Web・GitHub で調べ出典と採否を PORTING に日英で記録。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- JS: `Math.max(…)` and `Math.min(…)` (any number of arguments; none gives -Infinity / Infinity; any NaN gives NaN), `Math.pow(a, b)` (a negative base with a fractional exponent is NaN), `Math.ceil`.
+- VBA: `a ^ b` (before unary `-`, left to right: `-2 ^ 2` → -4, `2 ^ 3 ^ 2` → 64, `2 ^ -1` → 0.5) and `Sgn` (1, 0, -1).
+- Research (sources and decisions): Microsoft Learn "Operator precedence" and "^ operator" (URLs above). Adopted: `^` before negation, several `^` left to right. A LibreOffice Basic bug report shows `-` applied first there; Access VBA's order was chosen. MDN Math.max/min (no arguments, NaN) followed. No outside code or packages.
+- Measured: `verify.sh` gained `mathx.js` and `power.bas`; **66/66 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
+- Limits found: VBA prints a Double with 15 significant digits (`1200 * 1.1 ^ 2` shows `1452`), while the targets print the shortest exact form (`1452.0000000000005`), so non-terminating decimals print differently from VBA. VBA's error 5 for a negative base with a fractional exponent becomes NaN. JS `**` is not supported. Not run in real Access.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA 15-digit Double printing, JS `**` and `Math.sign`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
