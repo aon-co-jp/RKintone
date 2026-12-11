@@ -1,0 +1,15 @@
+2026/02/28
+2024年2月29日
+2023-02-28
+344
+1
+1
+today ok
+err=13
+--- record
+label=20260131
+name=widget
+price=1200
+qty=9
+tax=0
+total=0

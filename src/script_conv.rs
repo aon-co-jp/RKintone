@@ -160,7 +160,7 @@ fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
     Ok(pre)
 }
 /// 組み込みの関数(変換後の名前)
-const BUILTINS: [&str; 19] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0"];
+const BUILTINS: [&str; 25] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0", "date_ser", "date_add", "date_diff", "date_part", "date_fmt", "today"];
 /// JS の slice・substring で終わりを省いたとき / end of slice or substring when omitted
 const TO_END: f64 = 1e15;
 
@@ -485,6 +485,12 @@ impl P {
                 }
                 if call {
                     self.want_op(")")?;
+                    let dp = match name.as_str() { "getFullYear" => "y", "getMonth" => "m", "getDate" => "d", "getDay" => "w", _ => "" };
+                    if !dp.is_empty() {
+                        let c = E::Call("date_part".into(), vec![E::Str(dp.into()), e]);
+                        e = if dp == "m" { E::Bin("-", Box::new(c), Box::new(E::Num(1.0))) } else { c };
+                        continue;
+                    }
                 }
                 let f = match (name.as_str(), call) {
                     ("length", false) => "len",
@@ -588,7 +594,22 @@ impl P {
                 ("instr", 2) => Some(E::Call("instr1".into(), vec![E::Num(1.0), args[0].clone(), args[1].clone()])),
                 ("instr", 3) => Some(E::Call("instr1".into(), args.clone())),
                 ("replace", 3) => Some(E::Call("replace_all".into(), args.clone())),
-                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace", _) => {
+                ("date", 0) => Some(E::Call("today".into(), vec![])),
+                ("dateserial", 3) => Some(E::Call("date_ser".into(), args.clone())),
+                ("dateadd", 3) => Some(E::Call("date_add".into(), args.clone())),
+                ("datediff", 3) => Some(E::Call("date_diff".into(), args.clone())),
+                ("datevalue" | "cdate", 1) => Some(E::Call("date_add".into(), vec![E::Str("d".into()), E::Num(0.0), args[0].clone()])),
+                ("year" | "month" | "day", 1) => Some(E::Call("date_part".into(), vec![E::Str(lower[..1].into()), args[0].clone()])),
+                ("weekday", 1) => Some(E::Bin("+", Box::new(E::Call("date_part".into(), vec![E::Str("w".into()), args[0].clone()])), Box::new(E::Num(1.0)))),
+                ("format" | "format$", 2) => {
+                    if let E::Str(f) = &args[1] {
+                        if f.contains(['#', '0', 'h', 'n', 's']) {
+                            return Err(err(line, format!("Format pattern `{f}` is not supported (dates only: yyyy yy mm m dd d)")));
+                        }
+                    }
+                    Some(E::Call("date_fmt".into(), args.clone()))
+                }
+                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace" | "date" | "dateserial" | "dateadd" | "datediff" | "datevalue" | "cdate" | "year" | "month" | "day" | "weekday" | "format" | "format$", _) => {
                     return Err(err(line, format!("{id} with {n} arguments is not supported")));
                 }
                 _ => None,
@@ -605,6 +626,9 @@ impl P {
             }
             return Err(err(line, format!("unknown function `{id}`")));
         }
+        if lower == "date" {
+            return Ok(E::Call("today".into(), vec![]));
+        }
         if let Some(f) = self.funcs.get(&lower) {
             if self.current.as_deref() != Some(&lower) {
                 return Ok(E::Call(f.clone(), vec![]));
@@ -620,6 +644,25 @@ impl P {
             self.want_op(".")?;
             let m = self.ident()?;
             return if m == "message" { Ok(E::Var(ERR_D.into())) } else { Err(err(line, format!("only `{id}.message` is supported"))) };
+        }
+        if id == "new" {
+            let cls = self.ident()?;
+            if cls != "Date" {
+                return Err(err(line, format!("`new {cls}` is not supported")));
+            }
+            self.want_op("(")?;
+            let mut a = self.args()?;
+            return match a.len() {
+                0 => Ok(E::Call("today".into(), vec![])),
+                1 => Ok(E::Call("date_add".into(), vec![E::Str("d".into()), E::Num(0.0), a.remove(0)])),
+                3 => {
+                    let d = a.pop().unwrap();
+                    let m = a.pop().unwrap();
+                    let y = a.pop().unwrap();
+                    Ok(E::Call("date_ser".into(), vec![y, E::Bin("+", Box::new(m), Box::new(E::Num(1.0))), d]))
+                }
+                n => Err(err(line, format!("`new Date` with {n} arguments is not supported (use 0, 1 or 3)"))),
+            };
         }
         match id.as_str() {
             "true" => return Ok(E::Bool(true)),
@@ -1821,6 +1864,7 @@ impl Em {
                 if BUILTINS.contains(&name.as_str()) {
                     let a: Vec<String> = args.iter().map(|x| self.e(x)).collect();
                     match l {
+                        Lang::Rust if a.is_empty() => format!("b_{name}()"),
                         Lang::Rust => format!("b_{name}(&{})", a.join(", &")),
                         _ => format!("b_{name}({})", a.join(", ")),
                     }
@@ -2162,7 +2206,34 @@ pub fn emit(p: &Program, lang: Lang, record: &serde_json::Map<String, serde_json
             em.line(1, "dump(rec)");
         }
     }
-    Ok(em.out)
+    Ok(strip_today(em.out))
+}
+
+/// 今日の日付を使わないプログラムからは、時計と環境変数に触れる部分を外す(サンドボックスの検査に掛からないように)。
+fn strip_today(out: String) -> String {
+    if out.matches("b_today(").count() > 1 {
+        return out;
+    }
+    let mut o = String::with_capacity(out.len());
+    let mut skip = false;
+    for line in out.split_inclusive('\n') {
+        let t = line.trim_end();
+        if t.starts_with("#[allow(dead_code)] fn b_today") || t == "from std.os import getenv" || t == "from std.python import Python" {
+            continue;
+        }
+        if t.starts_with("def b_today(") {
+            skip = true;
+            continue;
+        }
+        if skip {
+            if t.is_empty() || line.starts_with(' ') {
+                continue;
+            }
+            skip = false;
+        }
+        o.push_str(line);
+    }
+    o
 }
 
 /// 元の言語の名前("vba" / "kintone-js")から読む。
@@ -2227,6 +2298,20 @@ fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
 #[allow(dead_code)] fn b_replace1(s: &V, a: &V, b: &V) -> V { V::S(b_str_s(s).replacen(&b_str_s(a), &b_str_s(b), 1)) }
 #[allow(dead_code)] fn b_slice(s: &V, a: &V, b: &V) -> V { let c = chars(s); let n = c.len() as f64; let f = |x: f64| { let x = if x.is_nan() { 0.0 } else { x.trunc() }; (if x < 0.0 { (n + x).max(0.0) } else { x.min(n) }) as usize }; let (st, en) = (f(num(a)), f(num(b))); if st >= en { return V::S(String::new()) } V::S(c[st..en].iter().collect()) }
 #[allow(dead_code)] fn b_substring(s: &V, a: &V, b: &V) -> V { let c = chars(s); let n = c.len() as f64; let f = |x: f64| { (if x.is_nan() || x < 0.0 { 0.0 } else { x.trunc().min(n) }) as usize }; let (mut st, mut en) = (f(num(a)), f(num(b))); if st > en { std::mem::swap(&mut st, &mut en) } V::S(c[st..en].iter().collect()) }
+#[allow(dead_code)] fn bad_type() -> ! { std::panic::panic_any("13|Type mismatch".to_string()) }
+#[allow(dead_code)] fn iarg(v: &V) -> i64 { let x = num(v); if !x.is_finite() { bad_arg() } x.trunc() as i64 }
+#[allow(dead_code)] fn d_from(y: i64, m: i64, d: i64) -> i64 { let y = if m <= 2 { y - 1 } else { y }; let era = y.div_euclid(400); let yoe = y - era * 400; let mp = (m + 9) % 12; let doy = (153 * mp + 2) / 5 + d - 1; era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468 }
+#[allow(dead_code)] fn d_civil(z: i64) -> (i64, i64, i64) { let z = z + 719468; let era = z.div_euclid(146097); let doe = z - era * 146097; let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let d = doy - (153 * mp + 2) / 5 + 1; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d) }
+#[allow(dead_code)] fn d_ser(y: i64, m: i64, d: i64) -> i64 { let t = m - 1; d_from(y + t.div_euclid(12), t.rem_euclid(12) + 1, 1) + d - 1 }
+#[allow(dead_code)] fn d_mdays(y: i64, m: i64) -> i64 { d_ser(y, m + 1, 1) - d_from(y, m, 1) }
+#[allow(dead_code)] fn d_show(z: i64) -> V { let (y, m, d) = d_civil(z); V::S(format!("{y:04}-{m:02}-{d:02}")) }
+#[allow(dead_code)] fn d_parse(v: &V) -> i64 { let s = b_str_s(v).trim().replace('/', "-"); let p: Vec<i64> = s.split('-').map(|x| x.parse::<i64>().unwrap_or_else(|_| bad_type())).collect(); if p.len() != 3 || p[1] < 1 || p[1] > 12 || p[2] < 1 || p[2] > d_mdays(p[0], p[1]) { bad_type() } d_from(p[0], p[1], p[2]) }
+#[allow(dead_code)] fn b_date_ser(y: &V, m: &V, d: &V) -> V { d_show(d_ser(iarg(y), iarg(m), iarg(d))) }
+#[allow(dead_code)] fn b_date_add(u: &V, n: &V, d: &V) -> V { let z = d_parse(d); let n = iarg(n); let k = match b_str_s(u).to_lowercase().as_str() { "d" | "y" | "w" => return d_show(z + n), "ww" => return d_show(z + 7 * n), "m" => 1, "q" => 3, "yyyy" => 12, _ => bad_arg() }; let (y, m, dd) = d_civil(z); let t = m - 1 + n * k; let (ny, nm) = (y + t.div_euclid(12), t.rem_euclid(12) + 1); d_show(d_from(ny, nm, dd.min(d_mdays(ny, nm)))) }
+#[allow(dead_code)] fn b_date_diff(u: &V, a: &V, b: &V) -> V { let (za, zb) = (d_parse(a), d_parse(b)); let ((y1, m1, _), (y2, m2, _)) = (d_civil(za), d_civil(zb)); V::N(match b_str_s(u).to_lowercase().as_str() { "d" | "y" => zb - za, "m" => (y2 * 12 + m2) - (y1 * 12 + m1), "q" => (y2 * 4 + (m2 - 1) / 3) - (y1 * 4 + (m1 - 1) / 3), "yyyy" => y2 - y1, _ => bad_arg() } as f64) }
+#[allow(dead_code)] fn b_date_part(k: &V, d: &V) -> V { let z = d_parse(d); let (y, m, dd) = d_civil(z); V::N(match b_str_s(k).as_str() { "y" => y, "m" => m, "d" => dd, _ => (z + 4).rem_euclid(7) } as f64) }
+#[allow(dead_code)] fn b_date_fmt(d: &V, f: &V) -> V { let (y, m, dd) = d_civil(d_parse(d)); let f: Vec<char> = b_str_s(f).chars().collect(); let mut o = String::new(); let mut i = 0; let at = |i: usize, t: &str| f[i..].iter().take(t.len()).collect::<String>().to_lowercase() == t; while i < f.len() { if at(i, "ddd") || at(i, "mmm") { bad_arg() } if at(i, "yyyy") { o += &format!("{y:04}"); i += 4 } else if at(i, "yy") { o += &format!("{:02}", y.rem_euclid(100)); i += 2 } else if at(i, "mm") { o += &format!("{m:02}"); i += 2 } else if at(i, "m") { o += &m.to_string(); i += 1 } else if at(i, "dd") { o += &format!("{dd:02}"); i += 2 } else if at(i, "d") { o += &dd.to_string(); i += 1 } else { o.push(f[i]); i += 1 } } V::S(o) }
+#[allow(dead_code)] fn b_today() -> V { if let Ok(t) = std::env::var("RK_TODAY") { return d_show(d_parse(&V::S(t))) } let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0); d_show((s + 9 * 3600).div_euclid(86400)) }
 fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
 fn rset(rec: &mut Rec, k: &str, v: V) { rec.insert(k.to_string(), v); }
 #[allow(dead_code)] fn idx(a: &[V], k: &V) -> usize { let n = num(k); if !(n >= 0.0) || n.fract() != 0.0 || n >= a.len() as f64 { panic!("9|Subscript out of range"); } n as usize }
@@ -2412,6 +2497,120 @@ def b_substring(s, a, b):
         st, en = en, st
     return s[st:en]
 
+def bad_type(): raise ValueError("13|Type mismatch")
+
+
+def iarg(v):
+    x = num(v)
+    if x != x or abs(x) == math.inf:
+        bad_arg()
+    return math.trunc(x)
+
+
+def d_from(y, m, d):
+    y = y - 1 if m <= 2 else y
+    era = y // 400
+    yoe = y - era * 400
+    doy = (153 * ((m + 9) % 12) + 2) // 5 + d - 1
+    return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
+
+
+def d_civil(z):
+    z += 719468
+    era = z // 146097
+    doe = z - era * 146097
+    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    mp = (5 * doy + 2) // 153
+    d = doy - (153 * mp + 2) // 5 + 1
+    m = mp + 3 if mp < 10 else mp - 9
+    return yoe + era * 400 + (1 if m <= 2 else 0), m, d
+
+
+def d_ser(y, m, d):
+    t = m - 1
+    return d_from(y + t // 12, t % 12 + 1, 1) + d - 1
+
+
+def d_mdays(y, m): return d_ser(y, m + 1, 1) - d_from(y, m, 1)
+
+
+def d_show(z):
+    y, m, d = d_civil(z)
+    return "%04d-%02d-%02d" % (y, m, d)
+
+
+def d_parse(v):
+    p = b_str_s(v).strip().replace("/", "-").split("-")
+    try:
+        p = [int(x) for x in p]
+    except ValueError:
+        bad_type()
+    if len(p) != 3 or not 1 <= p[1] <= 12 or not 1 <= p[2] <= d_mdays(p[0], p[1]):
+        bad_type()
+    return d_from(*p)
+
+
+def b_date_ser(y, m, d): return d_show(d_ser(iarg(y), iarg(m), iarg(d)))
+
+
+def b_date_add(u, n, d):
+    z, n, u = d_parse(d), iarg(n), b_str_s(u).lower()
+    if u in ("d", "y", "w"):
+        return d_show(z + n)
+    if u == "ww":
+        return d_show(z + 7 * n)
+    k = {"m": 1, "q": 3, "yyyy": 12}.get(u) or bad_arg()
+    y, m, dd = d_civil(z)
+    t = m - 1 + n * k
+    ny, nm = y + t // 12, t % 12 + 1
+    return d_show(d_from(ny, nm, min(dd, d_mdays(ny, nm))))
+
+
+def b_date_diff(u, a, b):
+    za, zb, u = d_parse(a), d_parse(b), b_str_s(u).lower()
+    (y1, m1, _), (y2, m2, _) = d_civil(za), d_civil(zb)
+    if u in ("d", "y"):
+        return float(zb - za)
+    if u == "m":
+        return float((y2 * 12 + m2) - (y1 * 12 + m1))
+    if u == "q":
+        return float((y2 * 4 + (m2 - 1) // 3) - (y1 * 4 + (m1 - 1) // 3))
+    if u == "yyyy":
+        return float(y2 - y1)
+    bad_arg()
+
+
+def b_date_part(k, d):
+    z = d_parse(d)
+    y, m, dd = d_civil(z)
+    return float({"y": y, "m": m, "d": dd}.get(b_str_s(k), (z + 4) % 7))
+
+
+def b_date_fmt(d, f):
+    y, m, dd = d_civil(d_parse(d))
+    f, o, i = b_str_s(f), "", 0
+    while i < len(f):
+        at = f[i:].lower().startswith
+        if at("ddd") or at("mmm"):
+            bad_arg()
+        for t, s in (("yyyy", "%04d" % y), ("yy", "%02d" % (y % 100)), ("mm", "%02d" % m), ("m", str(m)), ("dd", "%02d" % dd), ("d", str(dd))):
+            if at(t):
+                o, i = o + s, i + len(t)
+                break
+        else:
+            o, i = o + f[i], i + 1
+    return o
+
+
+def b_today():
+    import os
+    import time
+    t = os.environ.get("RK_TODAY")
+    if t is not None:
+        return d_show(d_parse(t))
+    return d_show((int(time.time()) + 9 * 3600) // 86400)
+
 
 def rget(rec, k): return rec.get(k, "")
 def rset(rec, k, v): rec[k] = v
@@ -2453,6 +2652,8 @@ def dump(rec):
 
 const MOJO_RT: &str = r#"# RKintone script_conv で変換 / converted by RKintone script_conv
 from std.collections import Dict
+from std.os import getenv
+from std.python import Python
 
 
 @fieldwise_init
@@ -2768,6 +2969,172 @@ def b_substring(s: V, a: V, b: V) raises -> V:
         st = en
         en = t
     return vs(join(c, st, en))
+
+def bad_type() raises:
+    raise Error("13|Type mismatch")
+
+
+def iarg(v: V) raises -> Int:
+    var x = num(v)
+    if x != x or x > 1e300 or x < -1e300:
+        bad_arg()
+    return Int(x)
+
+
+def d_from(y0: Int, m: Int, d: Int) -> Int:
+    var y = y0 - 1 if m <= 2 else y0
+    var era = y // 400
+    var yoe = y - era * 400
+    var doy = (153 * ((m + 9) % 12) + 2) // 5 + d - 1
+    return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
+
+
+def d_civil(z0: Int) -> Tuple[Int, Int, Int]:
+    var z = z0 + 719468
+    var era = z // 146097
+    var doe = z - era * 146097
+    var yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    var doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    var mp = (5 * doy + 2) // 153
+    var d = doy - (153 * mp + 2) // 5 + 1
+    var m = mp + 3 if mp < 10 else mp - 9
+    return (yoe + era * 400 + (1 if m <= 2 else 0), m, d)
+
+
+def d_ser(y: Int, m: Int, d: Int) -> Int:
+    var t = m - 1
+    return d_from(y + t // 12, t % 12 + 1, 1) + d - 1
+
+
+def d_mdays(y: Int, m: Int) -> Int:
+    return d_ser(y, m + 1, 1) - d_from(y, m, 1)
+
+
+def pad(n: Int, w: Int) -> String:
+    var s = String(n)
+    while s.byte_length() < w:
+        s = "0" + s
+    return s
+
+
+def d_show(z: Int) -> V:
+    var c = d_civil(z)
+    return vs(pad(c[0], 4) + "-" + pad(c[1], 2) + "-" + pad(c[2], 2))
+
+
+def d_parse(v: V) raises -> Int:
+    var p = String(b_str_s(v).strip()).replace("/", "-").split("-")
+    if len(p) != 3:
+        bad_type()
+    var n = List[Int]()
+    for x in p:
+        try:
+            n.append(atol(String(x)))
+        except:
+            bad_type()
+    if n[1] < 1 or n[1] > 12 or n[2] < 1 or n[2] > d_mdays(n[0], n[1]):
+        bad_type()
+    return d_from(n[0], n[1], n[2])
+
+
+def b_date_ser(y: V, m: V, d: V) raises -> V:
+    return d_show(d_ser(iarg(y), iarg(m), iarg(d)))
+
+
+def b_date_add(u: V, n0: V, d: V) raises -> V:
+    var z = d_parse(d)
+    var n = iarg(n0)
+    var w = b_str_s(u).lower()
+    if w == "d" or w == "y" or w == "w":
+        return d_show(z + n)
+    if w == "ww":
+        return d_show(z + 7 * n)
+    var k = 0
+    if w == "m":
+        k = 1
+    elif w == "q":
+        k = 3
+    elif w == "yyyy":
+        k = 12
+    else:
+        bad_arg()
+    var c = d_civil(z)
+    var t = c[1] - 1 + n * k
+    var ny = c[0] + t // 12
+    var nm = t % 12 + 1
+    return d_show(d_from(ny, nm, min(c[2], d_mdays(ny, nm))))
+
+
+def b_date_diff(u: V, a: V, b: V) raises -> V:
+    var za = d_parse(a)
+    var zb = d_parse(b)
+    var c1 = d_civil(za)
+    var c2 = d_civil(zb)
+    var w = b_str_s(u).lower()
+    if w == "d" or w == "y":
+        return vn(Float64(zb - za))
+    if w == "m":
+        return vn(Float64((c2[0] * 12 + c2[1]) - (c1[0] * 12 + c1[1])))
+    if w == "q":
+        return vn(Float64((c2[0] * 4 + (c2[1] - 1) // 3) - (c1[0] * 4 + (c1[1] - 1) // 3)))
+    if w == "yyyy":
+        return vn(Float64(c2[0] - c1[0]))
+    bad_arg()
+    return vn(0.0)
+
+
+def b_date_part(k: V, d: V) raises -> V:
+    var z = d_parse(d)
+    var c = d_civil(z)
+    var w = b_str_s(k)
+    if w == "y":
+        return vn(Float64(c[0]))
+    if w == "m":
+        return vn(Float64(c[1]))
+    if w == "d":
+        return vn(Float64(c[2]))
+    return vn(Float64((z + 4) % 7))
+
+
+def b_date_fmt(d: V, f0: V) raises -> V:
+    var c = d_civil(d_parse(d))
+    var f = chars(f0)
+    var o = String("")
+    var i = 0
+    while i < len(f):
+        var r = join(f, i, len(f)).lower()
+        if r.startswith("ddd") or r.startswith("mmm"):
+            bad_arg()
+        if r.startswith("yyyy"):
+            o += pad(c[0], 4)
+            i += 4
+        elif r.startswith("yy"):
+            o += pad(c[0] % 100, 2)
+            i += 2
+        elif r.startswith("mm"):
+            o += pad(c[1], 2)
+            i += 2
+        elif r.startswith("m"):
+            o += String(c[1])
+            i += 1
+        elif r.startswith("dd"):
+            o += pad(c[2], 2)
+            i += 2
+        elif r.startswith("d"):
+            o += String(c[2])
+            i += 1
+        else:
+            o += f[i]
+            i += 1
+    return vs(o)
+
+
+def b_today() raises -> V:
+    var t = getenv("RK_TODAY", "")
+    if t != "":
+        return d_show(d_parse(vs(t)))
+    var s = Int(Float64(py=Python.import_module("time").time()))
+    return d_show((s + 9 * 3600) // 86400)
 
 
 def rget(rec: Dict[String, V], k: String) raises -> V:
