@@ -7,7 +7,7 @@ BIN=../../target/debug/rkintone
 MOJO=${RKINTONE_MOJO:-/home/norukia/fastapim-mojo/.venv/bin/mojo}
 OUT=$(mktemp -d)
 fail=0
-for case in order:expected.txt arr:expected_arr.txt loop:expected_loop.txt flow:expected_flow.txt str:expected_str.txt onerror:expected_onerror.txt date:expected_date.txt datevba:expected_datevba.txt timefmt:expected_timefmt.txt setdate:expected_setdate.txt; do
+for case in order:expected.txt arr:expected_arr.txt loop:expected_loop.txt flow:expected_flow.txt str:expected_str.txt onerror:expected_onerror.txt date:expected_date.txt datevba:expected_datevba.txt timefmt:expected_timefmt.txt setdate:expected_setdate.txt named:expected_named.txt tofixed:expected_tofixed.txt; do
 IFS=: read -r base expected <<<"$case"
 srcs=
 [ -f $base.bas ] && srcs=vba:$base.bas:rec_vba.json
