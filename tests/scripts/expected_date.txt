@@ -1,0 +1,12 @@
+2026/1/31
+3-3
+f=3/2
+day=5
+leap=29
+--- record
+label=202612
+name=widget
+price=1200
+qty=9
+tax=0
+total=30

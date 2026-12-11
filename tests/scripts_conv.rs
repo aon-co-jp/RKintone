@@ -172,3 +172,25 @@ fn string_functions_and_switch_edges() {
     let out = script_run::run(script_run::Lang::Python, &vba, &serde_json::json!({}), &lim(), false, false).unwrap();
     assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\nname=abcabc\nx=5\n", "{}", out.stderr);
 }
+
+#[test]
+fn date_functions_edges_and_refusals() {
+    let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
+    let sub = |body: &str| format!("Sub A()\n{body}\nEnd Sub\n");
+    // 数の Format と、引数 2 つの new Date は断る / number Format and 2-argument new Date are refused
+    assert!(convert("vba", &sub("  rs!x = Format(rs!name, \"#,##0\")"), Lang::Python, None, &rec).is_err());
+    assert!(convert("kintone-js", "kintone.events.on('x', function (event) {\n  const d = new Date(2026, 1);\n  return event;\n});\n", Lang::Python, None, &rec).is_err());
+    let code = convert(
+        "vba",
+        &sub("  On Error GoTo H\n  rs!a = DateAdd(\"m\", 1, \"2026/03/31\")\n  rs!b = Weekday(\"2026-12-13\")\n  rs!c = DateDiff(\"q\", \"2026-03-31\", \"2026-04-01\")\n  rs!e = DateAdd(\"zz\", 1, \"2026-01-01\")\n  Exit Sub\nH:\n  rs!e = Err.Number"),
+        Lang::Python,
+        None,
+        &rec,
+    )
+    .unwrap();
+    if !have(if cfg!(windows) { "python" } else { "python3" }) {
+        return;
+    }
+    let out = script_run::run(script_run::Lang::Python, &code, &serde_json::json!({}), &lim(), false, false).unwrap();
+    assert_eq!(out.stdout.replace("\r\n", "\n"), "--- record\na=2026-04-30\nb=1\nc=1\ne=5\nname=x\n", "{}", out.stderr);
+}
