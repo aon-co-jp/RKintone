@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 axum = "0.8"
-base64 = "0.22"
+base64 = { package = "rstd-base64", git = "https://github.com/aon-co-jp/RStd" }  # rstd (0.22)
 jetdb = "0.4.0"
 rjson = { git = "https://github.com/aon-co-jp/RJSON" }
 serde = { version = "1", features = ["derive"] }
@@ -27,5 +27,5 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 ureq = "3"
 
 [dev-dependencies]
-base64 = "0.22"
+base64 = { package = "rstd-base64", git = "https://github.com/aon-co-jp/RStd" }  # rstd (0.22)
 tower = { version = "0.5", features = ["util"] }
