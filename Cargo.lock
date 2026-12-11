@@ -755,9 +755,9 @@ name = "rkintone"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "jetdb",
  "rjson",
+ "rstd-base64",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -765,6 +765,11 @@ dependencies = [
  "tower",
  "ureq",
 ]
+
+[[package]]
+name = "rstd-base64"
+version = "0.1.0"
+source = "git+https://github.com/aon-co-jp/RStd#b19cbce3dfdff34193fb566a51e2e774baffbb55"
 
 [[package]]
 name = "rustls"
