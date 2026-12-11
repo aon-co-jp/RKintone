@@ -1289,3 +1289,25 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - Measured: `verify.sh` gained `named.bas` and `tofixed.js`; **54/54 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
 - Limits: `Currency` is fixed to yen with no decimals. Other named formats (`General Number`, `Medium Date` ...), toLocaleString arguments, Date toLocaleString and binary edge cases of toFixed such as 1.45 are unsupported or unverified. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA `Round`, `Mod`, `\` (integer division) and JS `Math.round`, `parseInt`, `parseFloat`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-11 Round(偶数丸め)・Mod・`\`、JS の Math.round・parseInt・parseFloat / Round, Mod, integer division, Math.round, parseInt, parseFloat
+
+**日本語**
+- VBA `Round(x[, 桁])`: ちょうど半分は偶数へ(2.5 → 2、3.5 → 4、-2.5 → -2、`Round(1.125, 2)` → 1.12)。
+- VBA `Mod` と `\`: 先に両辺を偶数丸めで整数にしてから計算する(`5.5 Mod 2` → 0、`7.5 \ 2` → 4)。余りは割られる数と同じ符号(`-7 Mod 3` → -1)。0 で割ると誤り 11(On Error で捕まえられる)。JS の `%` はこれまでどおり小数の余り。
+- JS `Math.round`: 半分は大きい方へ(2.5 → 3、-2.5 → -2)。`parseInt`: 先頭の空白を飛ばし、読める整数の部分だけを読む(`'12px'` → 12、`'  -7.9'` → -7、`'abc'` → NaN)。基数は 10 だけ受け付ける。`parseFloat`: 読める小数の部分だけを読む(`'3.14abc'` → 3.14、`'.5e1x'` → 5、`'-Infinity'`)。
+- 修正: Python と Mojo で NaN・無限大が `nan`・`-inf` と出ていた。JS と同じく `NaN`・`Infinity`・`-Infinity` と出す(Rust も同じにした)。
+- 調査(出典と採否): Microsoft Learn「Round function」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/round-function)。採用: 半分は偶数へ丸める(いわゆる銀行丸め)、桁を省くと整数。`Mod` と `\` が両辺を丸めることは今回の検索では Microsoft の説明で確かめられなかった(VBA の既知の動きとして採用し、未確認と記録する)。MDN の parseInt・parseFloat・Math.round の説明に従った。外部のコードとパッケージは使っていない。
+- 実測: `verify.sh` に `round.bas`・`parse.js` を加え、全体で **60/60 一致**(node の元の JS を含む)。`cargo test` 全件成功(13・25・scripts_conv 10)。
+- 制限: `Round` は 2 進の値で丸めるので、`Round(2.675, 2)` のような端は VBA と違うことがある。`parseInt` の `0x`・基数 10 以外、`Math.round` 以外の Math(max・min・pow・ceil)は未対応。本物の Access では動かしていない。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-11 19:00。次は JS の Math.max・min・pow・ceil と VBA の `^`・`Sgn`。区切りごとに Web・GitHub で調べ出典と採否を PORTING に日英で記録。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- VBA `Round(x[, digits])` rounds exact halves to even (2.5 → 2, 3.5 → 4, -2.5 → -2, `Round(1.125, 2)` → 1.12).
+- VBA `Mod` and `\` round both operands to integers (half to even) first (`5.5 Mod 2` → 0, `7.5 \ 2` → 4); the remainder takes the dividend's sign (`-7 Mod 3` → -1); dividing by zero is error 11 (catchable). JS `%` stays a fractional remainder.
+- JS `Math.round` rounds halves up (2.5 → 3, -2.5 → -2). `parseInt` skips leading spaces and reads the integer prefix (`'12px'` → 12, `'  -7.9'` → -7, `'abc'` → NaN); only radix 10 is accepted. `parseFloat` reads the decimal prefix (`'3.14abc'` → 3.14, `'.5e1x'` → 5, `'-Infinity'`).
+- Fixed: Python and Mojo printed NaN and infinities as `nan` and `-inf`; all targets now print `NaN`, `Infinity`, `-Infinity` as JS does.
+- Research (sources and decisions): Microsoft Learn "Round function" (URL above). Adopted: halves round to even (banker's rounding); no digits gives an integer. That `Mod` and `\` round their operands was not confirmed in Microsoft's pages in this search (adopted as known VBA behavior and recorded as unverified). MDN parseInt, parseFloat and Math.round followed. No outside code or packages.
+- Measured: `verify.sh` gained `round.bas` and `parse.js`; **60/60 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
+- Limits: `Round` works on the binary value, so edges like `Round(2.675, 2)` may differ from VBA. `parseInt` with `0x` or radixes other than 10, and Math other than round (max, min, pow, ceil) are unsupported. Not run in real Access.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: JS Math.max, min, pow, ceil and VBA `^`, `Sgn`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.

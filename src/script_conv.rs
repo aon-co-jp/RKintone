@@ -160,7 +160,7 @@ fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
     Ok(pre)
 }
 /// 組み込みの関数(変換後の名前)
-const BUILTINS: [&str; 29] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0", "date_ser", "date_add", "date_diff", "date_part", "date_fmt", "today", "now", "num_fmt", "fixed", "locale"];
+const BUILTINS: [&str; 35] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0", "date_ser", "date_add", "date_diff", "date_part", "date_fmt", "today", "now", "num_fmt", "fixed", "locale", "round_even", "vmod", "idiv", "jround", "pint", "pfloat"];
 /// JS の slice・substring で終わりを省いたとき / end of slice or substring when omitted
 const TO_END: f64 = 1e15;
 
@@ -423,7 +423,13 @@ impl P {
                 "*"
             } else if self.eat_op("/") {
                 "/"
-            } else if self.vba && self.eat_kw("Mod") || !self.vba && self.eat_op("%") {
+            } else if self.vba && self.eat_kw("Mod") {
+                a = E::Call("vmod".into(), vec![a, self.unary()?]);
+                continue;
+            } else if self.vba && self.eat_op("\\") {
+                a = E::Call("idiv".into(), vec![a, self.unary()?]);
+                continue;
+            } else if !self.vba && self.eat_op("%") {
                 "%"
             } else {
                 return Ok(a);
@@ -600,6 +606,8 @@ impl P {
                 ("instr", 3) => Some(E::Call("instr1".into(), args.clone())),
                 ("replace", 3) => Some(E::Call("replace_all".into(), args.clone())),
                 ("date", 0) => Some(E::Call("today".into(), vec![])),
+                ("round", 1) => Some(E::Call("round_even".into(), vec![args[0].clone(), E::Num(0.0)])),
+                ("round", 2) => Some(E::Call("round_even".into(), args.clone())),
                 ("now", 0) => Some(E::Call("now".into(), vec![])),
                 ("hour" | "minute" | "second", 1) => Some(E::Call("date_part".into(), vec![E::Str(if lower == "minute" { "n".into() } else { lower[..1].into() }), args[0].clone()])),
                 ("dateserial", 3) => Some(E::Call("date_ser".into(), args.clone())),
@@ -633,7 +641,7 @@ impl P {
                     }
                     Some(E::Call("date_fmt".into(), args.clone()))
                 }
-                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace" | "date" | "dateserial" | "dateadd" | "datediff" | "datevalue" | "cdate" | "year" | "month" | "day" | "weekday" | "now" | "hour" | "minute" | "second" | "format" | "format$", _) => {
+                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace" | "date" | "dateserial" | "dateadd" | "datediff" | "datevalue" | "cdate" | "year" | "month" | "day" | "weekday" | "now" | "hour" | "minute" | "second" | "round" | "format" | "format$", _) => {
                     return Err(err(line, format!("{id} with {n} arguments is not supported")));
                 }
                 _ => None,
@@ -718,6 +726,7 @@ impl P {
                 "trunc" => "trunc",
                 "abs" => "abs",
                 "sqrt" => "sqrt",
+                "round" => "jround",
                 _ => return Err(err(line, format!("unsupported Math.{f}"))),
             };
             return Ok(E::Call(b.into(), args));
@@ -730,8 +739,11 @@ impl P {
                 "String" => Some("str"),
                 _ => None,
             };
-            if b == Some("trunc_num") {
-                return Ok(E::Call("trunc".into(), vec![E::Call("num".into(), args)]));
+            if id == "parseInt" || id == "parseFloat" {
+                if args.len() == 2 && !matches!(args[1], E::Num(r) if r == 10.0) || args.len() > 2 || (id == "parseFloat" && args.len() != 1) || args.is_empty() {
+                    return Err(err(line, format!("{id} is supported with one argument (parseInt also with radix 10)")));
+                }
+                return Ok(E::Call(if id == "parseInt" { "pint" } else { "pfloat" }.into(), vec![args[0].clone()]));
             }
             if let Some(b) = b {
                 return Ok(E::Call(b.into(), args));
@@ -2298,7 +2310,7 @@ type Rec = BTreeMap<String, V>;
 fn vn(n: f64) -> V { V::N(n) }
 fn vs(s: &str) -> V { V::S(s.to_string()) }
 fn vb(b: bool) -> V { V::B(b) }
-fn fmt(n: f64) -> String { if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { format!("{}", n) } }
+fn fmt(n: f64) -> String { if n.is_nan() { return "NaN".into() } if n.is_infinite() { return if n > 0.0 { "Infinity".into() } else { "-Infinity".into() } } if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { format!("{}", n) } }
 fn num(v: &V) -> f64 { match v { V::N(n) => *n, V::S(s) => { let t = s.trim(); if t.is_empty() { 0.0 } else { t.parse().unwrap_or(f64::NAN) } }, V::B(b) => if *b { 1.0 } else { 0.0 } } }
 fn b_str_s(v: &V) -> String { match v { V::N(n) => fmt(*n), V::S(s) => s.clone(), V::B(b) => if *b { "true".into() } else { "false".into() } } }
 fn truth(v: &V) -> bool { match v { V::N(n) => *n != 0.0 && !n.is_nan(), V::S(s) => !s.is_empty(), V::B(b) => *b } }
@@ -2361,6 +2373,15 @@ fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
 #[allow(dead_code)] fn b_num_fmt(x: &V, f: &V) -> V { let c: Vec<char> = b_str_s(f).chars().collect(); let core = |ch: &char| matches!(*ch, '\x23' | '0' | '.' | ','); let (Some(a), Some(b)) = (c.iter().position(core), c.iter().rposition(core)) else { bad_arg() }; let pre: String = c[..a].iter().collect(); let suf: String = c[b + 1..].iter().collect(); let mut x = num(x); if x.is_nan() { bad_type() } if suf.contains('%') { x *= 100.0 } let (mut mz, mut req, mut nd, mut dot, mut comma) = (0usize, 0usize, 0usize, false, false); for ch in &c[a..=b] { match (*ch, dot) { ('.', _) => dot = true, ('0', true) => { req += 1; nd += 1 } ('#', true) => nd += 1, ('0', false) => mz += 1, (',', false) => comma = true, _ => {} } } let p = 10f64.powi(nd as i32); let rf = (x.abs() * p + 0.5 + 1e-9).floor(); if !(rf < 1e15) { bad_arg() } let (r, p) = (rf as i64, p as i64); let ii = r / p; let mut ff = if nd > 0 { format!("{:0w$}", r % p, w = nd) } else { String::new() }; while ff.len() > req && ff.ends_with('0') { ff.pop(); } let mut s = if ii == 0 && mz == 0 { String::new() } else { format!("{:0w$}", ii, w = mz) }; if comma { s = group3(&s) } if dot { s.push('.'); s += &ff; } if x < 0.0 && r != 0 { s.insert(0, '-') } V::S(pre + &s + &suf) }
 #[allow(dead_code)] fn b_fixed(x: &V, n: &V) -> V { let d = iarg(n); if !(0..=20).contains(&d) { bad_arg() } let x = num(x); if x.is_nan() { bad_type() } let p = 10f64.powi(d as i32); let rf = (x.abs() * p + 0.5).floor(); if !(rf < 1e15) { bad_arg() } let (r, p) = (rf as i64, p as i64); let mut s = (r / p).to_string(); if d > 0 { s += &format!(".{:0w$}", r % p, w = d as usize) } if x < 0.0 && r != 0 { s.insert(0, '-') } V::S(s) }
 #[allow(dead_code)] fn b_locale(x: &V) -> V { let s = b_str_s(&b_num_fmt(x, &V::S("\x23,\x23\x230.\x23\x23\x23".into()))); V::S(s.strip_suffix('.').map(|t| t.to_string()).unwrap_or(s)) }
+#[allow(dead_code)] fn even(v: f64) -> f64 { let f = v.floor(); let d = v - f; if d > 0.5 { f + 1.0 } else if d < 0.5 { f } else if f % 2.0 == 0.0 { f } else { f + 1.0 } }
+#[allow(dead_code)] fn b_round_even(x: &V, n: &V) -> V { let (x, d) = (num(x), iarg(n)); if !(0..=15).contains(&d) { bad_arg() } let p = 10f64.powi(d as i32); V::N(even(x * p) / p) }
+#[allow(dead_code)] fn int_ops(a: &V, b: &V) -> (f64, f64) { let (a, b) = (even(num(a)), even(num(b))); if a.is_nan() || b.is_nan() { bad_type() } if b == 0.0 { std::panic::panic_any("11|Division by zero".to_string()) } (a, b) }
+#[allow(dead_code)] fn b_vmod(a: &V, b: &V) -> V { let (a, b) = int_ops(a, b); V::N(a - b * (a / b).trunc()) }
+#[allow(dead_code)] fn b_idiv(a: &V, b: &V) -> V { let (a, b) = int_ops(a, b); V::N((a / b).trunc()) }
+#[allow(dead_code)] fn b_jround(x: &V) -> V { V::N((num(x) + 0.5).floor()) }
+#[allow(dead_code)] fn scan_num(v: &V, int_only: bool) -> f64 { let s = b_str_s(v); let s = s.trim_start(); let b = s.as_bytes(); let dig = |i: usize| i < b.len() && b[i].is_ascii_digit(); let mut i = 0; if i < b.len() && (b[i] == b'+' || b[i] == b'-') { i += 1 } if !int_only && s[i..].starts_with("Infinity") { return if b[0] == b'-' { f64::NEG_INFINITY } else { f64::INFINITY } } let st = i; while dig(i) { i += 1 } let ip = i > st; if int_only { return if ip { s[..i].parse().unwrap_or(f64::NAN) } else { f64::NAN } } let mut fp = false; if i < b.len() && b[i] == b'.' { let mut j = i + 1; while dig(j) { j += 1 } fp = j > i + 1; if ip || fp { i = j } } if !(ip || fp) { return f64::NAN } if i < b.len() && (b[i] == b'e' || b[i] == b'E') { let mut j = i + 1; if j < b.len() && (b[j] == b'+' || b[j] == b'-') { j += 1 } let k0 = j; while dig(j) { j += 1 } if j > k0 { i = j } } s[..i].parse().unwrap_or(f64::NAN) }
+#[allow(dead_code)] fn b_pint(v: &V) -> V { V::N(scan_num(v, true)) }
+#[allow(dead_code)] fn b_pfloat(v: &V) -> V { V::N(scan_num(v, false)) }
 #[allow(dead_code)] fn b_now() -> V { if let Ok(t) = std::env::var("RK_NOW") { let v = V::S(t); return dt_show(d_parse(&v), dt_split(&v).1) } let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) + 9 * 3600; dt_show(s.div_euclid(86400), s.rem_euclid(86400)) }
 #[allow(dead_code)] fn b_today() -> V { if let Ok(t) = std::env::var("RK_TODAY") { return d_show(d_parse(&V::S(t))) } d_show(d_parse(&b_now())) }
 fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
@@ -2388,6 +2409,10 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def fmt(n):
+    if n != n:
+        return "NaN"
+    if n in (math.inf, -math.inf):
+        return "Infinity" if n > 0 else "-Infinity"
     if n == n and n not in (math.inf, -math.inf) and n == int(n) and abs(n) < 1e15:
         return str(int(n))
     return repr(float(n))
@@ -2737,6 +2762,84 @@ def b_num_fmt(x, f):
     return pre + s + suf
 
 
+def _even(v):
+    f = math.floor(v)
+    d = v - f
+    return f + 1.0 if d > 0.5 else (f if d < 0.5 else (f if f % 2 == 0 else f + 1.0))
+
+
+def b_round_even(x, n):
+    x, d = num(x), iarg(n)
+    if not 0 <= d <= 15:
+        bad_arg()
+    p = 10.0 ** d
+    return float(_even(x * p)) / p
+
+
+def _int_ops(a, b):
+    a, b = num(a), num(b)
+    if a != a or b != b:
+        bad_type()
+    a, b = float(_even(a)), float(_even(b))
+    if b == 0:
+        raise ValueError("11|Division by zero")
+    return a, b
+
+
+def b_vmod(a, b):
+    a, b = _int_ops(a, b)
+    return a - b * math.trunc(a / b)
+
+
+def b_idiv(a, b):
+    a, b = _int_ops(a, b)
+    return float(math.trunc(a / b))
+
+
+def b_jround(x):
+    x = num(x)
+    return x if x != x or abs(x) == math.inf else float(math.floor(x + 0.5))
+
+
+def _scan_num(v, int_only):
+    s = b_str_s(v).lstrip()
+    n = len(s)
+    i = 1 if n and s[0] in "+-" else 0
+    if not int_only and s[i:].startswith("Infinity"):
+        return -math.inf if s[0] == "-" else math.inf
+    st = i
+    while i < n and s[i].isdigit() and s[i].isascii():
+        i += 1
+    ip = i > st
+    if int_only:
+        return float(int(s[:i])) if ip else math.nan
+    fp = False
+    if i < n and s[i] == ".":
+        j = i + 1
+        while j < n and s[j].isdigit() and s[j].isascii():
+            j += 1
+        fp = j > i + 1
+        if ip or fp:
+            i = j
+    if not (ip or fp):
+        return math.nan
+    if i < n and s[i] in "eE":
+        j = i + 1
+        if j < n and s[j] in "+-":
+            j += 1
+        k0 = j
+        while j < n and s[j].isdigit() and s[j].isascii():
+            j += 1
+        if j > k0:
+            i = j
+    return float(s[:i])
+
+
+def b_pint(v): return _scan_num(v, True)
+def b_pfloat(v): return _scan_num(v, False)
+
+
+
 def b_fixed(x, n):
     d, x = iarg(n), num(x)
     if not 0 <= d <= 20:
@@ -2839,6 +2942,12 @@ def vb(b: Bool) -> V:
 
 
 def fmt(n: Float64) -> String:
+    if n != n:
+        return "NaN"
+    if n > 1e308:
+        return "Infinity"
+    if n < -1e308:
+        return "-Infinity"
     if n == n and abs(n) < 1e15 and n == Float64(Int(n)):
         return String(Int(n))
     return String(n)
@@ -3428,6 +3537,109 @@ def b_num_fmt(x0: V, f: V) raises -> V:
     if x < 0.0 and r != 0:
         s = "-" + s
     return vs(pre + s + suf)
+
+
+def even(v: Float64) -> Float64:
+    var f = Float64(Int(v))
+    if f > v:
+        f -= 1.0
+    var d = v - f
+    if d > 0.5:
+        return f + 1.0
+    if d < 0.5:
+        return f
+    return f if Int(f) % 2 == 0 else f + 1.0
+
+
+def b_round_even(x: V, n: V) raises -> V:
+    var d = iarg(n)
+    if d < 0 or d > 15:
+        bad_arg()
+    var p = 1.0
+    for _ in range(d):
+        p *= 10.0
+    return vn(even(num(x) * p) / p)
+
+
+def int_ops(a0: V, b0: V) raises -> Tuple[Float64, Float64]:
+    var a = num(a0)
+    var b = num(b0)
+    if a != a or b != b:
+        bad_type()
+    a = even(a)
+    b = even(b)
+    if b == 0.0:
+        raise Error("11|Division by zero")
+    return (a, b)
+
+
+def b_vmod(a: V, b: V) raises -> V:
+    var t = int_ops(a, b)
+    return vn(t[0] - t[1] * Float64(Int(t[0] / t[1])))
+
+
+def b_idiv(a: V, b: V) raises -> V:
+    var t = int_ops(a, b)
+    return vn(Float64(Int(t[0] / t[1])))
+
+
+def b_jround(x: V) raises -> V:
+    var v = num(x)
+    if v != v or v > 1e300 or v < -1e300:
+        return vn(v)
+    return b_floor(vn(v + 0.5))
+
+
+def isdig(c: String) -> Bool:
+    return c >= "0" and c <= "9" and c.byte_length() == 1
+
+
+def scan_num(v: V, int_only: Bool) raises -> Float64:
+    var c = chars(vs(String(b_str_s(v).lstrip())))
+    var n = len(c)
+    var i = 0
+    if n > 0 and (c[0] == "+" or c[0] == "-"):
+        i = 1
+    if not int_only and join(c, i, n).startswith("Infinity"):
+        return -1e308 * 10.0 if c[0] == "-" else 1e308 * 10.0
+    var st = i
+    while i < n and isdig(c[i]):
+        i += 1
+    var ip = i > st
+    var nan = 0.0 / 0.0
+    if int_only:
+        if not ip:
+            return nan
+        return atof(join(c, 0, i))
+    var fp = False
+    if i < n and c[i] == ".":
+        var j = i + 1
+        while j < n and isdig(c[j]):
+            j += 1
+        fp = j > i + 1
+        if ip or fp:
+            i = j
+    if not (ip or fp):
+        return nan
+    if i < n and (c[i] == "e" or c[i] == "E"):
+        var j = i + 1
+        if j < n and (c[j] == "+" or c[j] == "-"):
+            j += 1
+        var k0 = j
+        while j < n and isdig(c[j]):
+            j += 1
+        if j > k0:
+            i = j
+    return atof(join(c, 0, i))
+
+
+def b_pint(v: V) raises -> V:
+    return vn(scan_num(v, True))
+
+
+def b_pfloat(v: V) raises -> V:
+    return vn(scan_num(v, False))
+
 
 
 def b_fixed(x0: V, n: V) raises -> V:
