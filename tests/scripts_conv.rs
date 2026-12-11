@@ -177,8 +177,8 @@ fn string_functions_and_switch_edges() {
 fn date_functions_edges_and_refusals() {
     let rec: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
     let sub = |body: &str| format!("Sub A()\n{body}\nEnd Sub\n");
-    // 数の Format と、引数 2 つの new Date は断る / number Format and 2-argument new Date are refused
-    assert!(convert("vba", &sub("  rs!x = Format(rs!name, \"#,##0\")"), Lang::Python, None, &rec).is_err());
+    // setHours と、引数 2 つの new Date は断る / setHours and 2-argument new Date are refused
+    assert!(convert("kintone-js", "kintone.events.on('x', function (event) {\n  const d = new Date();\n  d.setHours(1);\n  return event;\n});\n", Lang::Python, None, &rec).is_err());
     assert!(convert("kintone-js", "kintone.events.on('x', function (event) {\n  const d = new Date(2026, 1);\n  return event;\n});\n", Lang::Python, None, &rec).is_err());
     let code = convert(
         "vba",
