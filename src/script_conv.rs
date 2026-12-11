@@ -160,7 +160,7 @@ fn fold_on_error(body: Vec<S>) -> Result<Vec<S>, String> {
     Ok(pre)
 }
 /// 組み込みの関数(変換後の名前)
-const BUILTINS: [&str; 35] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0", "date_ser", "date_add", "date_diff", "date_part", "date_fmt", "today", "now", "num_fmt", "fixed", "locale", "round_even", "vmod", "idiv", "jround", "pint", "pfloat"];
+const BUILTINS: [&str; 40] = ["len", "upper", "lower", "trim", "str", "num", "floor", "trunc", "abs", "sqrt", "left", "right", "mid1", "instr1", "replace_all", "replace1", "slice", "substring", "index0", "date_ser", "date_add", "date_diff", "date_part", "date_fmt", "today", "now", "num_fmt", "fixed", "locale", "round_even", "vmod", "idiv", "jround", "pint", "pfloat", "pow", "ceil", "max2", "min2", "sgn"];
 /// JS の slice・substring で終わりを省いたとき / end of slice or substring when omitted
 const TO_END: f64 = 1e15;
 
@@ -444,7 +444,16 @@ impl P {
         if self.eat_op("+") {
             return Ok(E::Call("num".into(), vec![self.unary()?]));
         }
-        self.postfix()
+        self.power()
+    }
+    // VBA の ^ は単項の - より強く、左から結ぶ(-2^2 = -4、2^3^2 = 64)/ VBA ^ binds tighter than unary minus, left to right
+    fn power(&mut self) -> Result<E, String> {
+        let mut a = self.postfix()?;
+        while self.vba && self.eat_op("^") {
+            let b = if self.eat_op("-") { E::Neg(Box::new(self.postfix()?)) } else { self.postfix()? };
+            a = E::Call("pow".into(), vec![a, b]);
+        }
+        Ok(a)
     }
     fn args(&mut self) -> Result<Vec<E>, String> {
         let mut v = Vec::new();
@@ -606,6 +615,7 @@ impl P {
                 ("instr", 3) => Some(E::Call("instr1".into(), args.clone())),
                 ("replace", 3) => Some(E::Call("replace_all".into(), args.clone())),
                 ("date", 0) => Some(E::Call("today".into(), vec![])),
+                ("sgn", 1) => Some(E::Call("sgn".into(), args.clone())),
                 ("round", 1) => Some(E::Call("round_even".into(), vec![args[0].clone(), E::Num(0.0)])),
                 ("round", 2) => Some(E::Call("round_even".into(), args.clone())),
                 ("now", 0) => Some(E::Call("now".into(), vec![])),
@@ -641,7 +651,7 @@ impl P {
                     }
                     Some(E::Call("date_fmt".into(), args.clone()))
                 }
-                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace" | "date" | "dateserial" | "dateadd" | "datediff" | "datevalue" | "cdate" | "year" | "month" | "day" | "weekday" | "now" | "hour" | "minute" | "second" | "round" | "format" | "format$", _) => {
+                ("left" | "left$" | "right" | "right$" | "mid" | "mid$" | "instr" | "replace" | "date" | "dateserial" | "dateadd" | "datediff" | "datevalue" | "cdate" | "year" | "month" | "day" | "weekday" | "now" | "hour" | "minute" | "second" | "round" | "sgn" | "format" | "format$", _) => {
                     return Err(err(line, format!("{id} with {n} arguments is not supported")));
                 }
                 _ => None,
@@ -727,6 +737,17 @@ impl P {
                 "abs" => "abs",
                 "sqrt" => "sqrt",
                 "round" => "jround",
+                "ceil" => "ceil",
+                "pow" if args.len() == 2 => "pow",
+                "max" | "min" => {
+                    // Math.max(a, b, c) → max2(max2(a, b), c)。引数なしは -Infinity / Infinity
+                    let f2 = if f == "max" { "max2" } else { "min2" };
+                    let mut it = args.into_iter();
+                    let inf = E::Bin("/", Box::new(E::Num(1.0)), Box::new(E::Num(0.0)));
+                    let first = it.next().unwrap_or(if f == "max" { E::Neg(Box::new(inf)) } else { inf });
+                    let first = E::Call(f2.into(), vec![first.clone(), first]);
+                    return Ok(it.fold(first, |a, b| E::Call(f2.into(), vec![a, b])));
+                }
                 _ => return Err(err(line, format!("unsupported Math.{f}"))),
             };
             return Ok(E::Call(b.into(), args));
@@ -2382,6 +2403,11 @@ fn ge(a: &V, b: &V) -> V { V::B(order(a, b).is_ge()) }
 #[allow(dead_code)] fn scan_num(v: &V, int_only: bool) -> f64 { let s = b_str_s(v); let s = s.trim_start(); let b = s.as_bytes(); let dig = |i: usize| i < b.len() && b[i].is_ascii_digit(); let mut i = 0; if i < b.len() && (b[i] == b'+' || b[i] == b'-') { i += 1 } if !int_only && s[i..].starts_with("Infinity") { return if b[0] == b'-' { f64::NEG_INFINITY } else { f64::INFINITY } } let st = i; while dig(i) { i += 1 } let ip = i > st; if int_only { return if ip { s[..i].parse().unwrap_or(f64::NAN) } else { f64::NAN } } let mut fp = false; if i < b.len() && b[i] == b'.' { let mut j = i + 1; while dig(j) { j += 1 } fp = j > i + 1; if ip || fp { i = j } } if !(ip || fp) { return f64::NAN } if i < b.len() && (b[i] == b'e' || b[i] == b'E') { let mut j = i + 1; if j < b.len() && (b[j] == b'+' || b[j] == b'-') { j += 1 } let k0 = j; while dig(j) { j += 1 } if j > k0 { i = j } } s[..i].parse().unwrap_or(f64::NAN) }
 #[allow(dead_code)] fn b_pint(v: &V) -> V { V::N(scan_num(v, true)) }
 #[allow(dead_code)] fn b_pfloat(v: &V) -> V { V::N(scan_num(v, false)) }
+#[allow(dead_code)] fn b_pow(a: &V, b: &V) -> V { V::N(num(a).powf(num(b))) }
+#[allow(dead_code)] fn b_ceil(a: &V) -> V { V::N(num(a).ceil()) }
+#[allow(dead_code)] fn b_max2(a: &V, b: &V) -> V { let (x, y) = (num(a), num(b)); V::N(if x.is_nan() || y.is_nan() { f64::NAN } else { x.max(y) }) }
+#[allow(dead_code)] fn b_min2(a: &V, b: &V) -> V { let (x, y) = (num(a), num(b)); V::N(if x.is_nan() || y.is_nan() { f64::NAN } else { x.min(y) }) }
+#[allow(dead_code)] fn b_sgn(a: &V) -> V { let x = num(a); if x.is_nan() { bad_type() } V::N(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }) }
 #[allow(dead_code)] fn b_now() -> V { if let Ok(t) = std::env::var("RK_NOW") { let v = V::S(t); return dt_show(d_parse(&v), dt_split(&v).1) } let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) + 9 * 3600; dt_show(s.div_euclid(86400), s.rem_euclid(86400)) }
 #[allow(dead_code)] fn b_today() -> V { if let Ok(t) = std::env::var("RK_TODAY") { return d_show(d_parse(&V::S(t))) } d_show(d_parse(&b_now())) }
 fn rget(rec: &Rec, k: &str) -> V { rec.get(k).cloned().unwrap_or(V::S(String::new())) }
@@ -2838,6 +2864,34 @@ def _scan_num(v, int_only):
 def b_pint(v): return _scan_num(v, True)
 def b_pfloat(v): return _scan_num(v, False)
 
+
+
+def b_pow(a, b):
+    try:
+        return float(math.pow(num(a), num(b)))
+    except (ValueError, OverflowError):
+        x, y = num(a), num(b)
+        return math.inf if x > 1 and y > 0 else math.nan
+
+
+def b_ceil(a): return float(math.ceil(num(a))) if num(a) == num(a) and abs(num(a)) != math.inf else num(a)
+
+
+def b_max2(a, b):
+    x, y = num(a), num(b)
+    return math.nan if x != x or y != y else max(x, y)
+
+
+def b_min2(a, b):
+    x, y = num(a), num(b)
+    return math.nan if x != x or y != y else min(x, y)
+
+
+def b_sgn(a):
+    x = num(a)
+    if x != x:
+        bad_type()
+    return 1.0 if x > 0 else (-1.0 if x < 0 else 0.0)
 
 
 def b_fixed(x, n):
@@ -3640,6 +3694,41 @@ def b_pint(v: V) raises -> V:
 def b_pfloat(v: V) raises -> V:
     return vn(scan_num(v, False))
 
+
+
+def b_pow(a: V, b: V) raises -> V:
+    return vn(num(a) ** num(b))
+
+
+def b_ceil(a: V) raises -> V:
+    var x = num(a)
+    if x != x or x > 1e15 or x < -1e15:
+        return vn(x)
+    var t = Float64(Int(x))
+    return vn(t + 1.0 if t < x else t)
+
+
+def b_max2(a: V, b: V) raises -> V:
+    var x = num(a)
+    var y = num(b)
+    if x != x or y != y:
+        return vn(x + y)
+    return vn(x if x >= y else y)
+
+
+def b_min2(a: V, b: V) raises -> V:
+    var x = num(a)
+    var y = num(b)
+    if x != x or y != y:
+        return vn(x + y)
+    return vn(x if x <= y else y)
+
+
+def b_sgn(a: V) raises -> V:
+    var x = num(a)
+    if x != x:
+        bad_type()
+    return vn(1.0 if x > 0.0 else (-1.0 if x < 0.0 else 0.0))
 
 
 def b_fixed(x0: V, n: V) raises -> V:

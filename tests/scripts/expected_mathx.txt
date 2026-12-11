@@ -1,0 +1,11 @@
+9 -1 2
+-Infinity Infinity NaN
+1024 0.5 NaN
+2 -1 5
+--- record
+label=
+name=widget
+price=1200
+qty=9
+tax=1000
+total=1296
