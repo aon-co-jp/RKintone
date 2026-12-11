@@ -1269,3 +1269,23 @@ An open-source, self-hosted business-app database written in Rust. Define fields
 - Measured: `verify.sh` gained `timefmt.bas` and `setdate.js`; **48/48 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
 - Limits: date functions and setters drop the time. `DateAdd` with `h` `n` `s`, time setters such as `setHours`, time-only strings (`"10:30"`), named formats, negative zero (`-0.0` in VBA, `0.0` here) and fine floating-point rounding differences (e.g. 2.675) are unsupported or unverified. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: `DateAdd` hours/minutes/seconds, named formats (Currency, Standard), JS `toFixed` and `toLocaleString`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-11 DateAdd の時・分・秒、名前の書式、JS の toFixed・toLocaleString / DateAdd h/n/s, named formats, toFixed, toLocaleString
+
+**日本語**
+- VBA `DateAdd("h"|"n"|"s", 数, 日時)`: 時刻を持った `YYYY-MM-DD HH:MM:SS` を返す(日付をまたげば繰り上がる。23:30 に 45 分 → 翌年 1/1 00:15)。
+- VBA の名前の書式(日本の設定に合わせた): `Currency` → `¥#,##0`、`Standard` → `#,##0.00`、`Fixed` → `0.00`、`Percent` → `0.00%`、`Short Date` → `yyyy/mm/dd`、`Long Time` → `h:nn:ss`、`Short Time` → `hh:nn`(大小文字は区別しない、書式が文字の定数のときだけ)。
+- JS: `x.toFixed(n)`(0〜20、0.5 は 0 から遠い側。2 進の値のまま丸めるので `(1.005).toFixed(2)` は JS と同じ `1.00`)と、数の `toLocaleString()`(3桁区切り、小数は3桁まで、日本の設定)。
+- 調査(出典と採否): MDN「Number.prototype.toFixed()」(https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Number/toFixed)と「Intl.NumberFormat() constructor」(https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/NumberFormat/NumberFormat)。採用: toFixed は 2 進の値をそのまま丸める(1.005 → 1.00)、toLocaleString の小数は最大3桁。採用せず: 地域の指定(`toLocaleString('en-US')` など)と Date の toLocaleString。VBA の名前の書式は Microsoft Learn「Format function」(前回と同じ)の一覧から、日本の Access の表示に合わせた。
+- 実測: `verify.sh` に `named.bas`・`tofixed.js` を加え、全体で **54/54 一致**(node の元の JS を含む)。`cargo test` 全件成功(13・25・scripts_conv 10)。
+- 制限: `Currency` は円(小数なし)に固定。`General Number`・`Medium Date` など他の名前の書式、`toLocaleString` の引数、Date の `toLocaleString`、`toFixed` の 1.45 のような 2 進の値の端の違いは未対応か未確認。本物の Access では動かしていない。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-11 19:00。次は VBA の `Round`・`Mod`・`\`(整数の割り算)と、JS の `Math.round`・`parseInt`・`parseFloat`。区切りごとに Web・GitHub で調べ出典と採否を PORTING に日英で記録。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- VBA `DateAdd("h"|"n"|"s", n, datetime)` returns `YYYY-MM-DD HH:MM:SS` and rolls over days (23:30 plus 45 minutes on Dec 31 gives Jan 1 00:15).
+- VBA named formats (Japanese settings): `Currency` → `¥#,##0`, `Standard` → `#,##0.00`, `Fixed` → `0.00`, `Percent` → `0.00%`, `Short Date` → `yyyy/mm/dd`, `Long Time` → `h:nn:ss`, `Short Time` → `hh:nn` (case-insensitive, only when the format is a string constant).
+- JS: `x.toFixed(n)` (0 to 20, halves away from zero, rounding the binary value so `(1.005).toFixed(2)` is `1.00` as in JS) and number `toLocaleString()` (thousands separators, up to 3 decimals, Japanese settings).
+- Research (sources and decisions): MDN "Number.prototype.toFixed()" and "Intl.NumberFormat() constructor" (URLs above). Adopted: toFixed rounds the binary value (1.005 → 1.00); toLocaleString keeps at most 3 decimals. Not adopted: locale arguments (`toLocaleString('en-US')`) and Date toLocaleString. VBA named formats follow the Microsoft Learn "Format function" list, matched to Japanese Access output.
+- Measured: `verify.sh` gained `named.bas` and `tofixed.js`; **54/54 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
+- Limits: `Currency` is fixed to yen with no decimals. Other named formats (`General Number`, `Medium Date` ...), toLocaleString arguments, Date toLocaleString and binary edge cases of toFixed such as 1.45 are unsupported or unverified. Not run in real Access.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA `Round`, `Mod`, `\` (integer division) and JS `Math.round`, `parseInt`, `parseFloat`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
