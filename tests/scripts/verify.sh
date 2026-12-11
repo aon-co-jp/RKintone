@@ -7,9 +7,10 @@ BIN=../../target/debug/rkintone
 MOJO=${RKINTONE_MOJO:-/home/norukia/fastapim-mojo/.venv/bin/mojo}
 OUT=$(mktemp -d)
 fail=0
-for case in order:expected.txt arr:expected_arr.txt loop:expected_loop.txt flow:expected_flow.txt str:expected_str.txt onerror:expected_onerror.txt date:expected_date.txt datevba:expected_datevba.txt; do
+for case in order:expected.txt arr:expected_arr.txt loop:expected_loop.txt flow:expected_flow.txt str:expected_str.txt onerror:expected_onerror.txt date:expected_date.txt datevba:expected_datevba.txt timefmt:expected_timefmt.txt setdate:expected_setdate.txt; do
 IFS=: read -r base expected <<<"$case"
-srcs=vba:$base.bas:rec_vba.json
+srcs=
+[ -f $base.bas ] && srcs=vba:$base.bas:rec_vba.json
 # JS の見本がある場合だけ元の JS を node で動かす(On Error は VBA だけ)
 if [ -f $base.js ]; then
 node run_js.js $base.js "$(cat rec_js.json)" > "$OUT/js_original.txt"

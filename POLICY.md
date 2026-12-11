@@ -1132,3 +1132,23 @@
 - Measured: `verify.sh` gained `date.bas`, `date.js` and `datevba.bas`; **42/42 match** overall (the original JS under node, and Python, Rust and Mojo). All `cargo test` pass (13, 25, scripts_conv 10 with a new date test).
 - Limits: VBA dates print as `2026-12-11` (Japanese Access shows `2026/12/11`; use `Format`). Times (`Now`, `Hour` ...), number, weekday-name and month-name `Format`, JS setters such as `setDate`, date subtraction and `toISOString` are not supported (errors). Printing a JS Date directly differs from node.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA time (Now, Hour, Minute) and number Format, JS date setters. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-11 時刻・数の Format・JS の日付を変える関数 / Time, number Format and JS date setters
+
+**日本語**
+- VBA: `Now`(`YYYY-MM-DD HH:MM:SS`)・`Hour`・`Minute`・`Second`。`Format` の日付に `hh` `h` `nn` `n` `ss` `s` を追加。`Format` の書式の文字に `#` か `0` があれば数の書式: `#,##0`・`0.00`・`000`・`0.0%`・`¥#,##0`・`#,##0円`・`#.##`(前後の文字はそのまま。四捨五入は 0 から遠い側)。`;` で分ける書式は誤りにする。
+- JS: `d.setDate(x)`・`setMonth(x)`・`setFullYear(x)`(範囲外は繰り上がる。1/31 に setDate(32) → 2/1)、`getHours`・`getMinutes`・`getSeconds`。`new Date()` は今の日時、`new Date('…T09:05:30')` は時刻も持つ。
+- 時計: `RK_NOW`(`YYYY-MM-DD HH:MM:SS`)で今の日時を固定できる。日本時間。
+- 調査(出典と採否): Microsoft Learn「Format function」(https://learn.microsoft.com/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications)。採用: `,` で3桁区切り、`%` は 100 倍、`0` は必ず出す桁、`#` は要るときだけの桁。採用せず: `;` で分ける2〜4つの書式と、`Standard` などの名前の書式(今回は対象外)。MDN の setDate・setMonth の説明(範囲外は繰り上がる)を採用。外部のコードとパッケージは使っていない。
+- 実測: `verify.sh` に `timefmt.bas`・`setdate.js` を加え、全体で **48/48 一致**(node の元の JS を含む)。`cargo test` 全件成功(13・25・scripts_conv 10)。
+- 制限: `DateAdd` など日付の関数と setter は時刻を落とす。`DateAdd` の `h` `n` `s`、`setHours` など時刻の setter、時刻だけの文字(`"10:30"`)、名前の書式、負の数の `-0.0`(VBA は `-0.0`、ここでは `0.0`)、浮動小数の丸めの細かい違い(2.675 など)は未対応か未確認。本物の Access では動かしていない。
+- 再開メッセージ: 前の続きです。`aon-co-jp/RKintone` を clone し README 末尾を読む。期限 2026-12-11 19:00。次は `DateAdd` の時・分・秒、名前の書式(Currency・Standard)、JS の `toFixed`・`toLocaleString`。区切りごとに Web・GitHub で調べ出典と採否を PORTING に日英で記録。実測してから完了、秘密なし、新しい REST なし、毎回日英で4文書・commit・push・VPS 反映、返答は日本語のみ。
+
+**English**
+- VBA: `Now` (`YYYY-MM-DD HH:MM:SS`), `Hour`, `Minute`, `Second`. Date `Format` gains `hh` `h` `nn` `n` `ss` `s`. A `Format` pattern containing `#` or `0` is a number format: `#,##0`, `0.00`, `000`, `0.0%`, `¥#,##0`, `#,##0円`, `#.##` (surrounding text kept; halves round away from zero). Patterns with `;` sections are errors.
+- JS: `d.setDate(x)`, `setMonth(x)`, `setFullYear(x)` (overflow rolls over: Jan 31 setDate(32) → Feb 1), `getHours`, `getMinutes`, `getSeconds`. `new Date()` is now, and `new Date('…T09:05:30')` keeps the time.
+- Clock: `RK_NOW` (`YYYY-MM-DD HH:MM:SS`) fixes the current time; Japan time otherwise.
+- Research (sources and decisions): Microsoft Learn "Format function" (URL above). Adopted: `,` groups thousands, `%` multiplies by 100, `0` always prints a digit, `#` only when needed. Not adopted this time: two-to-four `;` sections and named formats such as `Standard`. MDN setDate/setMonth (overflow rolls over) adopted. No outside code or packages.
+- Measured: `verify.sh` gained `timefmt.bas` and `setdate.js`; **48/48 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
+- Limits: date functions and setters drop the time. `DateAdd` with `h` `n` `s`, time setters such as `setHours`, time-only strings (`"10:30"`), named formats, negative zero (`-0.0` in VBA, `0.0` here) and fine floating-point rounding differences (e.g. 2.675) are unsupported or unverified. Not run in real Access.
+- Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: `DateAdd` hours/minutes/seconds, named formats (Currency, Standard), JS `toFixed` and `toLocaleString`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
