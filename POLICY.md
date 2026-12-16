@@ -1218,3 +1218,9 @@
 Retest against the current revision before claiming compatibility. Record migration, VBA execution and live Kintone integration remain unverified.
 
 現行版で再検証してから互換性を判断します。レコード移行、VBA 実行、稼働中の Kintone との接続は未検証です。
+
+## 2026-12-16 / Verification on drive F / F ドライブでの再検証
+
+Check the source revision on the VPS separately from any live database migration. No live records were changed.
+
+VPS 上のソースの版と運用データの移行は分けて確認します。実データの変更は行っていません。
