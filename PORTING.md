@@ -1240,3 +1240,13 @@
 - Measured: `verify.sh` gained `mathx.js` and `power.bas`; **66/66 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
 - Limits found: VBA prints a Double with 15 significant digits (`1200 * 1.1 ^ 2` shows `1452`), while the targets print the shortest exact form (`1452.0000000000005`), so non-terminating decimals print differently from VBA. VBA's error 5 for a negative base with a fractional exponent becomes NaN. JS `**` is not supported. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA 15-digit Double printing, JS `**` and `Math.sign`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-16 / Work paused / 作業停止時点の記録
+
+The local revision `8c87de2` passed 13 library tests. At the time of testing it was 15 commits behind `origin/main`. RACCESS and RKintone share this implementation.
+
+ローカル版 `8c87de2` のライブラリテスト13件が合格しました。検証時点で `origin/main` より15コミット前の版です。RACCESS と RKintone はこの実装を共有します。
+
+The local pl2pl fields command translates offline definitions between Kintone `properties` and RKintone or RACCESS `fields` for text, number and date. The order fix passed the pl2pl unit test.
+
+手元の pl2pl の fields コマンドは、文字列・数値・日付について Kintone の `properties` と RKintone・RACCESS の `fields` をオフラインで相互変換します。項目順の修正は pl2pl の単体テストに合格しました。

@@ -1212,3 +1212,9 @@
 - Measured: `verify.sh` gained `mathx.js` and `power.bas`; **66/66 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
 - Limits found: VBA prints a Double with 15 significant digits (`1200 * 1.1 ^ 2` shows `1452`), while the targets print the shortest exact form (`1452.0000000000005`), so non-terminating decimals print differently from VBA. VBA's error 5 for a negative base with a fractional exponent becomes NaN. JS `**` is not supported. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA 15-digit Double printing, JS `**` and `Math.sign`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## 2026-12-16 / Work paused / 作業停止時点の記録
+
+Retest against the current revision before claiming compatibility. Record migration, VBA execution and live Kintone integration remain unverified.
+
+現行版で再検証してから互換性を判断します。レコード移行、VBA 実行、稼働中の Kintone との接続は未検証です。
