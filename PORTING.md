@@ -1250,3 +1250,17 @@ The local revision `8c87de2` passed 13 library tests. At the time of testing it 
 The local pl2pl fields command translates offline definitions between Kintone `properties` and RKintone or RACCESS `fields` for text, number and date. The order fix passed the pl2pl unit test.
 
 手元の pl2pl の fields コマンドは、文字列・数値・日付について Kintone の `properties` と RKintone・RACCESS の `fields` をオフラインで相互変換します。項目順の修正は pl2pl の単体テストに合格しました。
+
+## 2026-12-16 / Verification on drive F / F ドライブでの再検証
+
+All 48 tests passed at a068cdf after the fast-forward, including 13 library tests and 35 integration and conversion tests.
+
+更新後の a068cdf でライブラリ13件、連携・変換35件の計48件が合格しました。
+
+Run the full suite for RACCESS and RKintone from their shared workspace.
+
+RACCESS と RKintone の共通ワークスペースで全テストを実行します。
+
+~~~sh
+cargo test --locked
+~~~
