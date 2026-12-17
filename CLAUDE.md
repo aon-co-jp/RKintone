@@ -1232,3 +1232,11 @@
 - Measured: `verify.sh` gained `mathx.js` and `power.bas`; **66/66 match** overall (including the original JS under node). All `cargo test` pass (13, 25, scripts_conv 10).
 - Limits found: VBA prints a Double with 15 significant digits (`1200 * 1.1 ^ 2` shows `1452`), while the targets print the shortest exact form (`1452.0000000000005`), so non-terminating decimals print differently from VBA. VBA's error 5 for a negative base with a fractional exponent becomes NaN. JS `**` is not supported. Not run in real Access.
 - Resume: clone `aon-co-jp/RKintone`, read the end of README. Deadline 2026-12-11 19:00. Next: VBA 15-digit Double printing, JS `**` and `Math.sign`. Research on the web and GitHub at each step and record sources and decisions in PORTING in JA/EN. Verify first, no secrets, no new REST, update the four docs in JA/EN, commit, push, VPS each time; reply in Japanese.
+
+## RKintone — shared review / 共通レビュー
+
+Use the 48 checks at `a068cdf` as a historical baseline. Record the revision for each new run.
+
+過去の基準は `a068cdf` の48件です。再検証ごとに対象コミットを記録します。
+
+Use the checks in [AGENTS.md](AGENTS.md) for Claude, ChatGPT and Codex. / Claude、ChatGPT、Codex で同じ確認手順を使います。

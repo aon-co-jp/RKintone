@@ -1341,3 +1341,9 @@ The local revision `8c87de2` passed 13 library tests. At the time of testing it 
 All 48 tests passed at a068cdf after the fast-forward, including 13 library tests and 35 integration and conversion tests.
 
 更新後の a068cdf でライブラリ13件、連携・変換35件の計48件が合格しました。
+
+## 互換性の確認
+
+RACCESS との往復変換では、項目順、コード、ラベル、必須指定を変換前後で比較します。
+
+[PORTING.md](PORTING.md) · [POLICY.md](POLICY.md) · [AGENTS.md](AGENTS.md)
