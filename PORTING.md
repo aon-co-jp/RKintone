@@ -1264,3 +1264,11 @@ RACCESS と RKintone の共通ワークスペースで全テストを実行し�
 ~~~sh
 cargo test --locked
 ~~~
+
+## RKintone — migration checklist / 移行時の確認
+
+For a RACCESS round trip, compare the field order, codes, labels and required flags before and after conversion.
+
+RACCESS との往復変換では、項目順、コード、ラベル、必須指定を変換前後で比較します。
+
+Record the revision, environment, expected and actual results. / 対象コミット、環境、期待値、実測値を記録します。

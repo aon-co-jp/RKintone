@@ -1224,3 +1224,9 @@ Retest against the current revision before claiming compatibility. Record migrat
 Check the source revision on the VPS separately from any live database migration. No live records were changed.
 
 VPS 上のソースの版と運用データの移行は分けて確認します。実データの変更は行っていません。
+
+## RKintone — acceptance criteria / 判定基準
+
+Use the 48 checks at `a068cdf` as a historical baseline. Record the revision for each new run.
+
+過去の基準は `a068cdf` の48件です。再検証ごとに対象コミットを記録します。
